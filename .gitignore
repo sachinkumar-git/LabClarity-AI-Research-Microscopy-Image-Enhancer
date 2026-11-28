@@ -33,3 +33,8 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Documents and reports
+*.pdf
+*.doc
+*.docx
