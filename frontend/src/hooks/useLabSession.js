@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { createRuns, uploadAssets } from '../api/researchApi.js';
+import { createRuns, getAsset, uploadAssets } from '../api/researchApi.js';
 import { recommendedPreset, toApiPipeline } from '../utils/pipeline.js';
 import { validateFile } from '../utils/validateFile.js';
 
@@ -25,6 +25,21 @@ export function useLabSession() {
   const uploadRef = useRef(null);
 
   useEffect(() => () => uploadRef.current?.abort(), []);
+
+  // Deep link (e.g. from Compare): /enhance?image=<assetId> preloads an already-uploaded image.
+  const preloadId = params.get('image');
+  useEffect(() => {
+    if (!preloadId) return undefined;
+    const controller = new AbortController();
+    getAsset(preloadId, controller.signal)
+      .then((asset) => {
+        setAssets((prev) => (prev.some((a) => a.id === asset.id) ? prev : [asset, ...prev]));
+        setSelected((prev) => (prev.includes(asset.id) ? prev : [asset.id, ...prev]));
+        setPipelines((prev) => (prev.length ? prev : [recommendedPreset(asset)].filter(Boolean)));
+      })
+      .catch((err) => err.name !== 'AbortError' && setError(`Could not open that image: ${err.message}`));
+    return () => controller.abort();
+  }, [preloadId]);
 
   const upload = useCallback(async (files) => {
     const problems = files.map((f) => validateFile(f) && `${f.name}: ${validateFile(f)}`).filter(Boolean);

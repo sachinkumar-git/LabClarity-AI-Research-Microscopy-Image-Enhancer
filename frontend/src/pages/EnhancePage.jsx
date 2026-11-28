@@ -96,7 +96,7 @@ export function EnhancePage() {
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
           <FlaskConical className="size-5 text-brand-400" aria-hidden />
           <p className="text-sm text-slate-300">
-            <span className="font-semibold text-white">{mode}</span> · {lab.selected.length} image{lab.selected.length === 1 ? '' : 's'} × {lab.pipelines.length} pipeline{lab.pipelines.length === 1 ? '' : 's'} = <span className="font-mono text-brand-300">{lab.runCount}</span> runs
+            <span className="font-semibold text-white">{mode}</span> · {lab.selected.length} image{lab.selected.length === 1 ? '' : 's'} × {lab.pipelines.length} pipeline{lab.pipelines.length === 1 ? '' : 's'} = <span className="font-mono text-brand-300">{lab.runCount}</span> run{lab.runCount === 1 ? '' : 's'}
             {lab.blocked && <span className="ml-2 text-xs text-slate-500">{lab.blocked}</span>}
           </p>
           <Button className="ml-auto" icon={Play} onClick={lab.start} disabled={Boolean(lab.blocked)} loading={lab.submitting}>

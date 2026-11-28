@@ -10,6 +10,7 @@ export const updateExperiment = (experimentId, body) => request(`/experiments/${
 export const deleteExperiment = (experimentId) => request(`/experiments/${id(experimentId)}`, { method: 'DELETE' });
 
 export const listAssets = (signal) => request('/assets', { signal });
+export const getAsset = (assetId, signal) => request(`/assets/${id(assetId)}`, { signal });
 export const verifyAsset = (assetId) => request(`/assets/${id(assetId)}/verify`);
 export const deleteAsset = (assetId) => request(`/assets/${id(assetId)}`, { method: 'DELETE' });
 
