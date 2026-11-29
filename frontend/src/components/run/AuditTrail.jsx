@@ -59,8 +59,8 @@ export function AuditTrail({ run }) {
           </li>
         ))}
       </ol>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
-        <dt className="text-slate-500">Processed at</dt><dd className="font-mono text-slate-300">{audit.timestamp ?? '—'}</dd>
+      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1 text-[11px] sm:grid-cols-2">
+        <dt className="text-slate-500">Processed at</dt><dd className="font-mono break-all text-slate-300">{audit.timestamp ?? '—'}</dd>
         <dt className="text-slate-500">Device</dt><dd className="font-mono text-slate-300">{audit.device ?? '—'}</dd>
         <dt className="text-slate-500">Intensity-preserving</dt><dd className="font-mono text-slate-300">{String(audit.output?.intensityPreserving ?? '—')}</dd>
         {Object.entries(audit.software ?? {}).map(([k, v]) => (
