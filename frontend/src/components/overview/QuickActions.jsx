@@ -1,30 +1,32 @@
-import { ArrowRight, Cpu, Image, Layers, Network } from 'lucide-react';
+import { ArrowUpRight, Cpu, Image, Layers, Network } from 'lucide-react';
 import { Link } from 'react-router';
 import { Stagger, StaggerItem } from '../motion/Reveal.jsx';
 
 const ACTIONS = [
-  { to: '/enhance', icon: Image, title: 'Enhance Image', text: 'Upscale and restore details with AI models', tint: 'bg-emerald-500/10 text-emerald-400', card: 'from-emerald-500/[0.06]' },
-  { to: '/compare', icon: Layers, title: 'Compare Images', text: 'Visualization and side-by-side analysis', tint: 'bg-amber-500/12 text-amber-400', card: 'from-amber-500/[0.06]' },
-  { to: '/batches', icon: Network, title: 'Batch Processing', text: 'Process multiple images with a single job', tint: 'bg-brand-400/12 text-brand-400', card: 'from-brand-400/[0.06]' },
-  { to: '/models', icon: Cpu, title: 'Model Library', text: 'Explore and choose pretrained AI models', tint: 'bg-violet-500/12 text-violet-500', card: 'from-violet-500/[0.06]' },
+  { to: '/enhance', icon: Image, title: 'Enhance', text: 'Upscale and restore detail with AI models' },
+  { to: '/compare', icon: Layers, title: 'Compare', text: 'Synchronised zoom, slider and difference maps' },
+  { to: '/batches', icon: Network, title: 'Batch', text: 'Many images × many pipelines in one job' },
+  { to: '/models', icon: Cpu, title: 'Models', text: 'Explore and choose pretrained networks' },
 ];
 
+/** "Instruments": four tiles; on hover ink floods up from the bottom and the tile inverts. */
 export function QuickActions() {
   return (
-    <Stagger as="section" className="mx-auto grid max-w-[1440px] gap-4 px-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-4" aria-label="Quick actions">
-      {ACTIONS.map(({ to, icon: Icon, title, text, tint, card }) => (
+    <Stagger as="section" className="mx-auto grid max-w-[1440px] gap-3 px-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-4" aria-label="Quick actions">
+      {ACTIONS.map(({ to, icon: Icon, title, text }, i) => (
         <StaggerItem key={to} className="min-w-0">
-          <Link to={to} className={`glass card-interactive group flex items-center gap-4 bg-gradient-to-br ${card} to-transparent p-5`}>
-            <span className={`grid size-14 shrink-0 place-items-center rounded-full ${tint} transition-transform duration-300 group-hover:scale-105`}>
-              <Icon className="size-6" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-lg font-semibold text-white">{title}</span>
-              <span className="block text-sm text-slate-400">{text}</span>
-            </span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-slate-300 transition-all duration-200 group-hover:border-brand-400/50 group-hover:text-brand-300">
-              <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
-            </span>
+          <Link to={to} className="glass flood group flex h-full min-h-44 flex-col justify-between p-6">
+            <div className="flex items-start justify-between">
+              <span className="font-mono text-xs text-slate-500 transition-colors duration-300 group-hover:text-ink-950 group-focus-visible:text-ink-950">0{i + 1}</span>
+              <span className="grid size-10 place-items-center rounded-full border border-line text-slate-300 transition-all duration-300 group-hover:rotate-45 group-hover:border-transparent group-hover:bg-mark group-hover:text-mark-ink group-focus-visible:bg-mark group-focus-visible:text-mark-ink">
+                <ArrowUpRight className="size-4.5" aria-hidden />
+              </span>
+            </div>
+            <div>
+              <Icon className="mb-3 size-5 text-brand-400 transition-colors duration-300 group-hover:text-ink-950 group-focus-visible:text-ink-950" aria-hidden />
+              <span className="block font-display text-[1.9rem] leading-none font-medium text-white transition-colors duration-300 group-hover:text-ink-950 group-focus-visible:text-ink-950">{title}</span>
+              <span className="mt-2 block text-sm text-slate-400 transition-colors duration-300 group-hover:text-ink-950 group-focus-visible:text-ink-950">{text}</span>
+            </div>
           </Link>
         </StaggerItem>
       ))}
