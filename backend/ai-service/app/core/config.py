@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 SERVICE_ROOT = Path(__file__).resolve().parents[2]
+LOCAL_ENVIRONMENTS = frozenset({"development", "test"})
 
 
 def load_env_file(path: Path = SERVICE_ROOT / ".env") -> None:
@@ -48,10 +49,26 @@ class Settings:
     max_concurrent_jobs: int
     model_cache_size: int
     log_level: str
+    max_concurrent_decodes: int = 2  # bounds memory used by simultaneous image decodes
 
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def is_local(self) -> bool:
+        """Development or test: the only environments allowed to run without the internal token."""
+        return self.environment in LOCAL_ENVIRONMENTS
+
+    @property
+    def max_decoded_bytes(self) -> int:
+        """Raw pixel budget for one decoded image: max pixels x 4 samples x 4 bytes (float32 RGBA)."""
+        return self.max_input_pixels * 16
+
+    @property
+    def max_request_bytes(self) -> int:
+        """Largest acceptable request body: an image plus a reference image, plus form overhead."""
+        return self.max_upload_bytes * 2 + 1024 * 1024
 
 
 def load_settings() -> Settings:
@@ -69,6 +86,7 @@ def load_settings() -> Settings:
         max_concurrent_jobs=_int("MAX_CONCURRENT_JOBS", 1, minimum=1),
         model_cache_size=_int("MODEL_CACHE_SIZE", 1, minimum=1),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        max_concurrent_decodes=_int("MAX_CONCURRENT_DECODES", 2, minimum=1),
     )
     _validate(settings)
     return settings
@@ -77,8 +95,8 @@ def load_settings() -> Settings:
 def _validate(settings: Settings) -> None:
     if settings.device not in {"auto", "cpu", "cuda"}:
         raise ValueError("DEVICE must be one of: auto, cpu, cuda")
-    if settings.is_production and len(settings.internal_token) < 32:
-        raise ValueError("AI_SERVICE_TOKEN must be at least 32 characters in production")
+    if not settings.is_local and len(settings.internal_token) < 32:
+        raise ValueError("AI_SERVICE_TOKEN must be at least 32 characters outside development/test")
     if settings.tile_size and settings.tile_overlap * 2 >= settings.tile_size:
         raise ValueError("TILE_OVERLAP must be less than half of TILE_SIZE")
 

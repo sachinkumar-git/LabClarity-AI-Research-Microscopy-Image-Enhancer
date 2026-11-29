@@ -11,6 +11,7 @@ from app import __version__
 from app.api import routes_enhance, routes_health, routes_models, routes_pipeline
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
+from app.core.limits import BodySizeLimitMiddleware
 from app.models.loader import ModelCache
 from app.models.registry import ModelRegistry
 from app.models.runtime import ml_stack_available, resolve_device, runtime_info
@@ -31,7 +32,7 @@ def build_services(app: FastAPI, settings: Settings) -> None:
     app.state.enhancer = EnhancementService(settings, registry, cache, device)
 
     if not settings.internal_token:
-        logger.warning("AI_SERVICE_TOKEN is empty: internal auth disabled (development only)")
+        logger.warning("AI_SERVICE_TOKEN is empty: internal auth disabled (%s only)", settings.environment)
     available = [m["id"] for m in registry.describe() if m["available"]]
     logger.info("AI service ready on %s; available models: %s", device, available)
 
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.dependency_overrides[get_settings] = lambda: settings
     register_error_handlers(app)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
     app.include_router(routes_health.router)
     app.include_router(routes_models.router)
     app.include_router(routes_enhance.router)

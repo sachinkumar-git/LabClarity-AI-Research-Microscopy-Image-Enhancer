@@ -8,6 +8,7 @@ import mongoose from 'mongoose';
 const assetSchema = new mongoose.Schema(
   {
     publicId: { type: String, default: randomUUID, unique: true },
+    ownerId: { type: String, default: null, index: true }, // owning user (null = legacy, unclaimed)
     experimentId: { type: String, default: null, index: true },
     originalName: { type: String, required: true, maxlength: 255 },
     mimeType: { type: String, required: true },

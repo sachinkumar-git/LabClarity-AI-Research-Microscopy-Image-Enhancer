@@ -2,14 +2,15 @@
 import { JOB_STATUS } from '../config/constants.js';
 import { Job } from '../models/Job.js';
 import { AppError } from '../utils/AppError.js';
+import { ownerFilter } from '../utils/ownership.js';
 
 export { sanitizeFilename } from '../utils/sanitize.js';
 
 const LIST_FILTERS = ['experimentId', 'assetId', 'batchId', 'status', 'model'];
 
 export function createJobService({ storage, modelService, getAssetService, getRunService }) {
-  async function findByPublicId(publicId) {
-    const job = await Job.findOne({ publicId });
+  async function findByPublicId(publicId, owner) {
+    const job = await Job.findOne({ publicId, ...ownerFilter(owner) });
     if (!job) throw AppError.notFound('Job not found');
     return job;
   }
@@ -18,21 +19,24 @@ export function createJobService({ storage, modelService, getAssetService, getRu
     findByPublicId,
 
     /** Legacy API: upload one image and run a single super-resolution model on it. */
-    async create({ file, model, scale }) {
+    async create({ file, model, scale }, owner) {
       await modelService.assertAvailable(model); // fail fast, before storing anything
-      const [asset] = await getAssetService().createMany([file]);
+      const [asset] = await getAssetService().createMany([file], { owner });
       const steps = [{ op: 'super_resolution', model, scale }];
       try {
-        const { jobs } = await getRunService().create({ assetIds: [asset.publicId], pipelines: [{ steps }] });
+        const { jobs } = await getRunService().create({ assetIds: [asset.publicId], pipelines: [{ steps }] }, owner);
         return jobs[0];
       } catch (err) {
-        await getAssetService().remove(asset.publicId);
+        await getAssetService().remove(asset.publicId, owner);
         throw err;
       }
     },
 
-    async list(query = {}, { limit = 50, page = 1 } = {}) {
-      const filter = Object.fromEntries(LIST_FILTERS.filter((k) => query[k]).map((k) => [k, query[k]]));
+    async list(query = {}, { limit = 50, page = 1 } = {}, owner) {
+      const filter = {
+        ...Object.fromEntries(LIST_FILTERS.filter((k) => query[k]).map((k) => [k, query[k]])),
+        ...ownerFilter(owner),
+      };
       const [items, total] = await Promise.all([
         Job.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
         Job.countDocuments(filter),
@@ -41,8 +45,8 @@ export function createJobService({ storage, modelService, getAssetService, getRu
     },
 
     /** Deletes a run and its outputs. The source image (original) is owned by its asset and kept. */
-    async remove(publicId) {
-      const job = await findByPublicId(publicId);
+    async remove(publicId, owner) {
+      const job = await findByPublicId(publicId, owner);
       if (job.status === JOB_STATUS.PROCESSING) {
         throw AppError.conflict('Job is currently processing and cannot be deleted');
       }

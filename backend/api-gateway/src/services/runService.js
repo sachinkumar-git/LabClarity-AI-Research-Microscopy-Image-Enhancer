@@ -9,6 +9,7 @@ import { Job } from '../models/Job.js';
 import { AppError } from '../utils/AppError.js';
 import { describePipeline, primaryModel } from '../utils/pipelineLabel.js';
 import { expiresAtFor } from '../utils/retention.js';
+import { ownerFilter, ownerIdFor } from '../utils/ownership.js';
 
 export const MAX_RUNS_PER_REQUEST = 60;
 
@@ -22,7 +23,7 @@ function assertRoiFits(roi, assets) {
   }
 }
 
-export function createRunService({ assetService, experimentService, aiClient, retentionHours, onJobCreated }) {
+export function createRunService({ assetService, experimentService, aiClient, capacity, retentionHours, onJobCreated }) {
   async function normalise(pipelines) {
     return Promise.all(
       pipelines.map(async ({ label, steps }) => {
@@ -33,13 +34,14 @@ export function createRunService({ assetService, experimentService, aiClient, re
   }
 
   return {
-    async create({ assetIds, pipelines, roi = null, referenceAssetId = null, experimentId = null }) {
-      if (assetIds.length * pipelines.length > MAX_RUNS_PER_REQUEST) {
-        throw AppError.badRequest(`At most ${MAX_RUNS_PER_REQUEST} runs per request`);
-      }
-      if (experimentId) await experimentService.findByPublicId(experimentId);
-      const assets = await assetService.findMany(assetIds);
-      if (referenceAssetId) await assetService.findByPublicId(referenceAssetId);
+    async create({ assetIds, pipelines, roi = null, referenceAssetId = null, experimentId = null }, owner) {
+      const ownerId = ownerIdFor(owner);
+      const total = assetIds.length * pipelines.length;
+      if (total > MAX_RUNS_PER_REQUEST) throw AppError.badRequest(`At most ${MAX_RUNS_PER_REQUEST} runs per request`);
+      if (experimentId) await experimentService.findByPublicId(experimentId, owner);
+      const assets = await assetService.findMany(assetIds, owner);
+      if (referenceAssetId) await assetService.findByPublicId(referenceAssetId, owner);
+      await capacity.assertCanQueue(ownerId, total);
       assertRoiFits(roi, assets);
       const specs = await normalise(pipelines);
 
@@ -48,6 +50,7 @@ export function createRunService({ assetService, experimentService, aiClient, re
         specs.map((spec) => {
           const expId = experimentId ?? asset.experimentId ?? null;
           return {
+            ownerId,
             assetId: asset.publicId,
             experimentId: expId,
             batchId,
@@ -72,8 +75,8 @@ export function createRunService({ assetService, experimentService, aiClient, re
     },
 
     /** Aggregate progress for a batch/comparison. */
-    async progress(batchId) {
-      const jobs = await Job.find({ batchId }).sort({ createdAt: 1 });
+    async progress(batchId, owner) {
+      const jobs = await Job.find({ batchId, ...ownerFilter(owner) }).sort({ createdAt: 1 });
       if (!jobs.length) throw AppError.notFound('Batch not found');
       const counts = Object.fromEntries(Object.values(JOB_STATUS).map((s) => [s, 0]));
       jobs.forEach((job) => {

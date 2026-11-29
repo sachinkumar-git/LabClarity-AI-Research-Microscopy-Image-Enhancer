@@ -30,9 +30,9 @@ export function createJobProcessor({ aiClient, storage, queue }) {
       { returnDocument: 'after' },
     );
 
-  async function loadReference(referenceAssetId) {
+  async function loadReference(referenceAssetId, ownerId) {
     if (!referenceAssetId) return null;
-    const ref = await Asset.findOne({ publicId: referenceAssetId });
+    const ref = await Asset.findOne({ publicId: referenceAssetId, ownerId }); // same owner only
     if (!ref) throw AppError.badRequest('Reference image no longer exists');
     return { buffer: await storage.read(ref.files.original), mimeType: ref.mimeType, filename: ref.originalName };
   }
@@ -49,7 +49,7 @@ export function createJobProcessor({ aiClient, storage, queue }) {
       filename: job.originalName,
       pipeline: job.pipeline,
       roi: job.roi,
-      reference: await loadReference(job.referenceAssetId),
+      reference: await loadReference(job.referenceAssetId, job.ownerId),
     });
     job.files.enhanced = await storage.save(BUCKETS.RESULTS, result.display, '.png');
     if (result.diff) job.files.diff = await storage.save(BUCKETS.RESULTS, result.diff, '.png');

@@ -75,9 +75,9 @@ export function validateJobQuery(req, res, next) {
     if (v !== undefined && !isUuid(v)) errors.push(`${k} must be an id`);
   });
   if (status !== undefined && !Object.values(JOB_STATUS).includes(status)) errors.push('invalid status');
-  if (model !== undefined && !MODEL_ID_PATTERN.test(model)) errors.push('invalid model');
-  const lim = Number(limit);
-  const pg = Number(page);
+  if (model !== undefined && !(typeof model === 'string' && MODEL_ID_PATTERN.test(model))) errors.push('invalid model');
+  const lim = typeof limit === 'string' ? Number(limit) : NaN; // repeated params arrive as arrays: reject
+  const pg = typeof page === 'string' ? Number(page) : NaN;
   if (!Number.isInteger(lim) || lim < 1 || lim > 100) errors.push('limit must be 1-100');
   if (!Number.isInteger(pg) || pg < 1 || pg > 10_000) errors.push('page must be a positive integer');
   if (errors.length) return next(AppError.badRequest('Invalid query', errors));

@@ -15,6 +15,12 @@ coverage/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+deploy/certs/*
+!deploy/certs/README.md
 
 # Runtime data
 backend/api-gateway/storage*/
@@ -38,3 +44,13 @@ Thumbs.db
 *.pdf
 *.doc
 *.docx
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Local archive and deployment folders
+/archive/
+/deploy/

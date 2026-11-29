@@ -17,11 +17,12 @@ function mountRunRoutes(router, controller) {
 }
 
 /** Legacy single-upload API (kept for backward compatibility). */
-export function createImageRoutes({ imageController }, config) {
+export function createImageRoutes({ imageController }, config, gates) {
   const router = Router();
   router.post(
     '/',
     createUploadLimiter(config.rateLimit),
+    gates.upload,
     createUploadMiddleware(config.upload),
     verifyImageFile,
     validateEnhanceRequest,

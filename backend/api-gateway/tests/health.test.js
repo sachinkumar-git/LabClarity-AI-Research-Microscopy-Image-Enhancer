@@ -10,20 +10,21 @@ describe('Health & core middleware', () => {
       const { app } = buildTestApp();
       const res = await request(app).get('/api/v1/health/live').expect(200);
       assert.equal(res.body.success, true);
-      assert.equal(res.body.data.status, 'ok');
+      assert.deepEqual(res.body.data, { status: 'ok' }, 'no uptime or other internals');
     });
 
-    it('GET /health/ready returns 503 when DB is down', async () => {
+    it('GET /health/ready returns 503 with only a status word when DB is down', async () => {
       const { app } = buildTestApp();
       const res = await request(app).get('/api/v1/health/ready').expect(503);
-      assert.equal(res.body.data.dependencies.database, 'down');
+      assert.deepEqual(res.body.data, { status: 'unavailable' });
     });
 
-    it('unknown routes return a 404 envelope', async () => {
+    it('unknown routes outside the API return a 404 envelope; API routes need a session first', async () => {
       const { app } = buildTestApp();
-      const res = await request(app).get('/api/v1/nope').expect(404);
+      const res = await request(app).get('/nope').expect(404);
       assert.deepEqual(Object.keys(res.body), ['success', 'error']);
       assert.equal(res.body.error.code, 'NOT_FOUND');
+      assert.equal((await request(app).get('/api/v1/nope').expect(401)).body.error.code, 'UNAUTHORIZED');
     });
 
     it('sets security headers and hides x-powered-by', async () => {
@@ -70,8 +71,7 @@ describe('Health & core middleware', () => {
       });
       const { app } = buildTestApp({ aiClient });
       const res = await request(app).get('/api/v1/health/ready').expect(200);
-      assert.equal(res.body.data.status, 'degraded');
-      assert.equal(res.body.data.dependencies.aiService, 'down');
+      assert.deepEqual(res.body.data, { status: 'degraded' });
     });
   });
 });

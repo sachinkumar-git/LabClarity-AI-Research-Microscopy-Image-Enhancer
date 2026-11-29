@@ -1,10 +1,9 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
-import request from 'supertest';
 import { Job } from '../src/models/Job.js';
 import { safeText } from '../src/services/reports/pdfLayout.js';
-import { buildTestApp, clearDb, createFakeAiClient, fakeAudit, startMemoryDb, stopMemoryDb } from './helpers/testApp.js';
+import { buildTestApp, clearDb, createFakeAiClient, fakeAudit, startMemoryDb, stopMemoryDb, signIn } from './helpers/testApp.js';
 import { realPng } from './helpers/fixtures.js';
 
 const pageCount = (pdf) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
@@ -15,6 +14,7 @@ const binaryParser = (res, cb) => {
 
 describe('Reports and dashboard statistics', () => {
   let app;
+  let agent;
   let container;
   const png = realPng(16);
 
@@ -28,6 +28,7 @@ describe('Reports and dashboard statistics', () => {
       },
     });
     ({ app, container } = buildTestApp({ aiClient }));
+    agent = await signIn(app);
     await container.services.storage.init();
   });
   beforeEach(clearDb);
@@ -37,21 +38,21 @@ describe('Reports and dashboard statistics', () => {
   });
 
   async function seedComparison(experimentId) {
-    const req = request(app).post('/api/v1/assets');
+    const req = agent.post('/api/v1/assets');
     if (experimentId) req.field('experimentId', experimentId);
     const [asset] = (await req.attach('images', png, 'cells.png')).body.data;
     const pipelines = [
       { steps: [{ op: 'super_resolution', model: 'bicubic', scale: 2 }] },
       { label: 'Denoise → SR ×4', steps: [{ op: 'denoise' }, { op: 'super_resolution', model: 'bicubic', scale: 4 }] },
     ];
-    const run = await request(app).post('/api/v1/runs').send({ assetIds: [asset.id], pipelines });
+    const run = await agent.post('/api/v1/runs').send({ assetIds: [asset.id], pipelines });
     await container.services.queue.onIdle();
     return run.body.data;
   }
 
   it('produces a single-run PDF report with embedded images', async () => {
     const batch = await seedComparison();
-    const res = await request(app).get(`/api/v1/reports/jobs/${batch.jobs[0].id}`).buffer(true).parse(binaryParser).expect(200);
+    const res = await agent.get(`/api/v1/reports/jobs/${batch.jobs[0].id}`).buffer(true).parse(binaryParser).expect(200);
     assert.equal(res.headers['content-type'], 'application/pdf');
     assert.match(res.headers['content-disposition'], /labclarity-run-.*\.pdf/);
     assert.equal(res.body.subarray(0, 5).toString(), '%PDF-');
@@ -59,27 +60,27 @@ describe('Reports and dashboard statistics', () => {
   });
 
   it('produces batch and experiment reports with a summary page plus one page per run', async () => {
-    const exp = (await request(app).post('/api/v1/experiments').send({ name: 'Report test' })).body.data;
+    const exp = (await agent.post('/api/v1/experiments').send({ name: 'Report test' })).body.data;
     const batch = await seedComparison(exp.id);
-    const batchPdf = await request(app).get(batch.links.report).buffer(true).parse(binaryParser).expect(200);
+    const batchPdf = await agent.get(batch.links.report).buffer(true).parse(binaryParser).expect(200);
     assert.ok(pageCount(batchPdf.body) >= 3);
-    const expPdf = await request(app).get(exp.links.report).buffer(true).parse(binaryParser).expect(200);
+    const expPdf = await agent.get(exp.links.report).buffer(true).parse(binaryParser).expect(200);
     assert.ok(pageCount(expPdf.body) >= 3);
   });
 
   it('reports on failed runs and returns 404 for unknown or empty targets', async () => {
     const batch = await seedComparison();
     await Job.updateOne({ publicId: batch.jobs[0].id }, { status: 'failed', errorMessage: 'GPU out of memory' });
-    await request(app).get(`/api/v1/reports/jobs/${batch.jobs[0].id}`).expect(200);
-    await request(app).get('/api/v1/reports/jobs/3f2b8c1e-1a2b-4c3d-8e9f-0a1b2c3d4e5f').expect(404);
-    const empty = (await request(app).post('/api/v1/experiments').send({ name: 'Empty' })).body.data;
-    await request(app).get(empty.links.report).expect(404);
+    await agent.get(`/api/v1/reports/jobs/${batch.jobs[0].id}`).expect(200);
+    await agent.get('/api/v1/reports/jobs/3f2b8c1e-1a2b-4c3d-8e9f-0a1b2c3d4e5f').expect(404);
+    const empty = (await agent.post('/api/v1/experiments').send({ name: 'Empty' })).body.data;
+    await agent.get(empty.links.report).expect(404);
   });
 
   it('computes dashboard statistics', async () => {
     await seedComparison();
     await Job.updateOne({}, { status: 'failed' });
-    const stats = (await request(app).get('/api/v1/stats').expect(200)).body.data;
+    const stats = (await agent.get('/api/v1/stats').expect(200)).body.data;
     assert.equal(stats.totals.runs, 2);
     assert.equal(stats.totals.images, 1);
     assert.equal(stats.successRate, 0.5);

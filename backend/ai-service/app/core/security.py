@@ -13,10 +13,12 @@ def require_internal_token(
     x_internal_token: str | None = Header(default=None),
     settings: Settings = Depends(get_settings),
 ) -> None:
-    """Rejects requests without the gateway's token. Disabled only when no token is configured
-    (local development); production startup refuses an empty token."""
+    """Rejects requests without the gateway's token. Skipped only in development/test with no token
+    configured; startup refuses a missing or short token in every other environment."""
     expected = settings.internal_token
     if not expected:
-        return
+        if settings.is_local:
+            return  # local development without a token (startup refuses this anywhere else)
+        raise UnauthorizedError("Internal authentication is not configured")
     if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise UnauthorizedError("Missing or invalid internal token")

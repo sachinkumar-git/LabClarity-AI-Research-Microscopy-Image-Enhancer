@@ -52,6 +52,11 @@ class ModelRegistry:
             return "PyTorch/spandrel not installed on the AI service"
         if not self.weights_path(spec).is_file():
             return f"Weights file '{spec.weights_file}' not found"
+        if not spec.weights_sha256:
+            return "Weights checksum is not pinned in the catalogue; refusing to load unverified weights"
+        if self.weights_sha256(spec) != spec.weights_sha256:
+            # .pth checkpoints are pickles: never load a file that is not the published artefact.
+            return f"Weights file '{spec.weights_file}' failed its SHA-256 checksum"
         return None
 
     def is_available(self, model_id: str) -> bool:

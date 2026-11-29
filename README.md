@@ -43,11 +43,14 @@ Light **botanical-teal** design system with a selectable dark theme. Theme roles
 - **Recommendations and reports are rule- and data-driven.** No model "explains" the result and no text is fabricated.
 
 ## Security
-- Uploads are verified by content (magic bytes), size- and pixel-limited before decoding (a decompression-bomb guard), and stored under server-generated UUID keys with path-traversal protection.
-- Helmet headers, a CORS allowlist and JSON body limits. Per-IP rate limits use separate budgets for polled reads and for writes, plus a stricter upload limit. Errors use a consistent envelope with no stack traces.
-- Gateway → AI service calls are authenticated with a shared token (constant-time comparison). Production startup refuses a weak token, and the AI service has no public port in Docker.
-- Model weights load through torch's safe `weights_only` unpickler. Secrets come only from `.env`, and the frontend CSP disallows inline scripts.
-- **No user accounts:** see *Limitations*. Deploy on a trusted network or add authentication.
+Full details, deployment requirements and remaining risks: **[SECURITY.md](SECURITY.md)**.
+- **Accounts and per-user data:** scrypt-hashed passwords, server-side sessions in `HttpOnly; SameSite=Strict` cookies (`__Host-` + `Secure` over HTTPS), login lockout and throttling. Every experiment, image, run, report and statistic is scoped to its owner; another user's IDs return `404`.
+- **Request origin defences:** a Host-header allowlist (blocks DNS rebinding), an anti-CSRF header plus an Origin check on every state-changing request, and, in production, an nginx catch-all server that drops unknown hostnames.
+- **Uploads:** checked by content (magic bytes), size- and pixel-limited, and TIFFs are budgeted on their *decoded* size (depth × samples × bit width) before decoding, so a small file cannot expand into gigabytes. Stored under server-generated UUID keys with path-traversal protection.
+- **Abuse limits:** per-user rate limits (stricter for uploads, reports, retries and sign-in), a global queue cap, a per-user active-run quota, and concurrency caps for uploads, reports and decoding.
+- **Transport and headers:** in production, an HTTPS-only nginx reverse proxy (TLS 1.2+, HSTS) with a strict CSP (no inline scripts or styles, no third-party origins; fonts are self-hosted), Permissions-Policy and COOP/CORP.
+- **Services:** gateway → AI calls use a shared token compared in constant time, required in every non-development environment. Production refuses an unauthenticated MongoDB connection; a script creates a least-privilege app user. Every service binds to 127.0.0.1. Model weights must match pinned SHA-256 checksums before they are loaded.
+- **Supply chain:** Python dependencies are hash-locked and npm uses lockfiles with `npm ci --ignore-scripts`. Client-facing errors never echo AI-service internals.
 
 ## Architecture
 
@@ -71,36 +74,43 @@ Light **botanical-teal** design system with a selectable dark theme. Theme roles
 
 Every source file stays at or under 150 lines (`node scripts/check-lines.mjs`).
 
-## Getting started
+## Getting started (Windows, no Docker)
 
-**Prerequisites:** Node.js ≥ 22.9, Python ≥ 3.12, MongoDB (local or Atlas). Optional: an NVIDIA GPU.
+**Prerequisites:** Node.js ≥ 22.9, Python ≥ 3.12, and MongoDB Community Server running as the Windows
+`MongoDB` service (or skip MongoDB and use the in-memory option below). Optional: an NVIDIA GPU.
 
 ```powershell
-# 1. AI service
-cd backend/ai-service
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements-dev.txt
-# GPU (CUDA 12.6 wheels) - or https://download.pytorch.org/whl/cpu for CPU only
-.\.venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
-.\.venv\Scripts\pip install -r requirements-ml.txt
-Copy-Item .env.example .env          # set AI_SERVICE_TOKEN
-.\.venv\Scripts\python -m uvicorn app.main:create_app --factory --port 8000
+# One-time setup: Python venv + hash-locked packages, npm packages, and the three local config files
+# (backend\api-gateway\.env, backend\ai-service\.env, frontend\.env.local) with a generated shared token.
+powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1
+# Ports taken by other projects? Choose your own:
+#   powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1 -GatewayPort 5050 -AiPort 8010 -WebPort 5180
 
-# 2. API gateway (new terminal)
-cd backend/api-gateway
-npm install
-Copy-Item .env.example .env          # set MONGODB_URI and the same AI_SERVICE_TOKEN
-npm run dev                          # or: npm run dev:memory  (throwaway in-memory MongoDB)
-
-# 3. Frontend (new terminal)
-cd frontend
-npm install
-npm run dev                          # http://localhost:5173
+# Start everything (opens one window per service and waits until each answers)
+powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1 -Open
 ```
 
-> Ports in use? Set `PORT` in the gateway `.env`, pass `--port` to uvicorn (update `AI_SERVICE_URL`), and run Vite with `VITE_DEV_API_TARGET=http://127.0.0.1:<gateway-port>`.
+Then open the printed URL (default http://localhost:5173) and **create an account**: development allows
+self-registration. Everything binds to `127.0.0.1` only.
 
-Without PyTorch or weights the whole platform still works with the classical operators and the bicubic baseline; AI models show **Setup required**.
+**Or run each service in its own terminal** (start them in this order):
+
+| Terminal | Command | Serves |
+|---|---|---|
+| 1 | `powershell -ExecutionPolicy Bypass -File scripts\start-ai.ps1` | AI service, `http://127.0.0.1:8000` |
+| 2 | `powershell -ExecutionPolicy Bypass -File scripts\start-gateway.ps1` | API gateway, `http://127.0.0.1:5000` |
+| 3 | `powershell -ExecutionPolicy Bypass -File scripts\start-frontend.ps1` | UI, `http://localhost:5173` (proxies `/api` to the gateway) |
+
+- **No MongoDB installed?** Add `-InMemory` to `start-gateway.ps1` or `start-all.ps1` for a throwaway database
+  (data is lost when the gateway stops).
+- **How the pieces talk:** the browser only talks to Vite, which proxies `/api` to the gateway (same origin, so
+  session cookies and the CSRF check work without CORS). The gateway calls the AI service with the shared
+  `AI_SERVICE_TOKEN` and connects to MongoDB at `MONGODB_URI`.
+- **Changing ports later:** edit `PORT` (gateway `.env`) together with `VITE_DEV_API_TARGET` (`frontend\.env.local`),
+  `AI_PORT` (AI `.env`) together with `AI_SERVICE_URL` (gateway `.env`), and `VITE_DEV_PORT` together with `CORS_ORIGINS`.
+- **AI models (optional):** `scripts\setup-local.ps1 -InstallTorch` installs the pinned PyTorch build
+  (add `-TorchIndex https://download.pytorch.org/whl/cu126` for NVIDIA GPUs), then download weights as below.
+  Without them the platform still works with the classical operators and the bicubic baseline; AI models show **Setup required**.
 
 ### Model weights → `backend/ai-service/weights/` (gitignored)
 
@@ -113,30 +123,40 @@ Without PyTorch or weights the whole platform still works with the classical ope
 
 Adding a model = one entry in `app/models/catalog.py` (spandrel auto-detects the architecture).
 
-## Docker
+## Production (native)
 
-```bash
-cp .env.example .env        # set AI_SERVICE_TOKEN (>= 32 chars)
-docker compose up --build   # http://localhost:8080
-```
-Nginx serves the SPA and proxies `/api` on the same origin. Only the frontend port is published. For GPUs, set `TORCH_INDEX` to the CUDA wheel index and uncomment the `deploy` block.
+Production keeps every protection on; the gateway refuses to start without them. In short (details in
+[SECURITY.md](SECURITY.md#production-deployment-native)):
+
+1. `npm run build` in `frontend/`, and serve `frontend\dist` plus `/api` through the TLS reverse proxy in
+   [`deploy/nginx/labclarity.conf`](deploy/nginx/labclarity.conf) with a real certificate ([`deploy/certs/`](deploy/certs/README.md)).
+2. Gateway `.env`: `NODE_ENV=production`, `ALLOWED_HOSTS=<your hostname>`, `CORS_ORIGINS=https://<your hostname>`,
+   `TRUST_PROXY=1`, MongoDB credentials, and a ≥ 32-character `AI_SERVICE_TOKEN`. AI `.env`: `ENVIRONMENT=production`
+   with the same token.
+3. Enable MongoDB authorization and use the least-privilege user from [`deploy/mongo/create-users.js`](deploy/mongo/create-users.js).
+4. Create the first administrator: `cd backend\api-gateway; npm run user:create -- you@lab.org --admin`.
+
+The previous Docker deployment is archived, unmaintained, in [`archive/docker/`](archive/docker/README.md).
 
 ## Testing
 
 | Suite | Command | Coverage |
 |---|---|---|
-| Gateway | `cd backend/api-gateway && npm test` | 54 tests: batch retry/cancel, read/write rate-limit budgets, legacy + research APIs, validation, integrity/tamper detection, comparisons, batches, ROI, cascade deletes, PDF reports, stats, cleanup (in-memory MongoDB) |
-| AI service | `cd backend/ai-service && .venv/Scripts/python -m pytest` | 60 tests: schemas, each operator's measurable effect, noise-estimator accuracy, ROI, metrics, recommender rules, diff maps, multipart API, PNG labels |
-| Frontend | `cd frontend && npm test && npm run build` | 15 tests: pipeline builders/presets, batch grouping, deep links, API envelope, formatters; production build |
+| Gateway | `cd backend/api-gateway && npm test` | 84 tests: authentication, sessions and lockout, per-user ownership/IDOR, CSRF and Host guards, quotas and concurrency limits, error masking, production-config refusal, batch retry/cancel, read/write rate-limit budgets, legacy + research APIs, validation, integrity/tamper detection, comparisons, batches, ROI, cascade deletes, PDF reports, stats, cleanup (in-memory MongoDB) |
+| AI service | `cd backend/ai-service && .venv/Scripts/python -m pytest` | 72 tests: TIFF decompression bombs, body-size limits, internal-token rules, weight checksums, schemas, each operator's measurable effect, noise-estimator accuracy, ROI, metrics, recommender rules, diff maps, multipart API, PNG labels |
+| Frontend | `cd frontend && npm test && npm run build` | 18 tests: CSRF header and session-expiry handling, pipeline builders/presets, batch grouping, deep links, API envelope, formatters; production build |
 | Rule | `node scripts/check-lines.mjs` | Every source file ≤ 150 lines |
 
 All suites run in GitHub Actions.
 
 ## API (gateway, `/api/v1`)
+Everything except `/health` and `/auth` requires a session cookie. Every non-GET request must send `X-Requested-With: XMLHttpRequest`.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health/live`, `/health/ready` | Probes |
+| `GET` | `/health/live`, `/health/ready` | Probes (public; status only) |
+| `GET` | `/auth/session` | Current user (or `null`) and whether self-registration is open (public) |
+| `POST` | `/auth/register`, `/auth/login`, `/auth/logout` | Accounts and sessions (public; throttled) |
 | `GET` | `/models` | Models (task, availability), pipeline operation catalogue, runtime |
 | `GET/POST` | `/experiments`, `GET/PATCH/DELETE /experiments/:id` | Workspace (detail includes images + run history) |
 | `POST` | `/assets` | Multipart `images[]` (+ `experimentId`): store, fingerprint, analyse, recommend |
@@ -151,7 +171,7 @@ All suites run in GitHub Actions.
 | `POST` | `/images` | Legacy single-upload API (kept for compatibility) |
 
 ## Limitations & roadmap
-- **No user accounts (single-lab deployment).** Anyone who can reach the app can view and delete all experiments. Deploy only on a trusted network, or add authentication (JWT/OAuth) before exposing it.
+- Local email/password accounts only: no SSO/OIDC, MFA, password reset or self-service password change yet (administrators recreate accounts with `npm run user:create`). Data is private per user; there is no sharing between users yet.
 - The in-process queue suits one gateway instance; `TaskQueue` can be swapped for BullMQ/Redis behind the same interface.
 - Local disk storage; `storageService` is the seam for S3/GCS.
 - The sharpness metric also depends on specimen structure size; the blur rule is deliberately conservative and its wording hedged.

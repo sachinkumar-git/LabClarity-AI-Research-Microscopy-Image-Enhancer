@@ -25,6 +25,7 @@ const metricsSchema = new mongoose.Schema(
 const jobSchema = new mongoose.Schema(
   {
     publicId: { type: String, default: randomUUID, unique: true },
+    ownerId: { type: String, default: null, index: true }, // owning user (null = legacy, unclaimed)
     assetId: { type: String, index: true },
     experimentId: { type: String, default: null, index: true },
     batchId: { type: String, default: null, index: true },

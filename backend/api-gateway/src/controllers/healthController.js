@@ -1,4 +1,7 @@
-/** Liveness / readiness probes for orchestration and monitoring. */
+/**
+ * Liveness / readiness probes for orchestration and monitoring. Public, so they reveal only a
+ * status word: versions, devices and dependency details stay behind authentication (/models).
+ */
 import { isDatabaseConnected } from '../config/database.js';
 import { sendSuccess } from '../views/responseView.js';
 
@@ -6,28 +9,21 @@ export function createHealthController({ aiClient }) {
   return {
     /** Process is up. Never touches dependencies. */
     live(req, res) {
-      return sendSuccess(res, { status: 'ok', uptimeSeconds: Math.round(process.uptime()) });
+      return sendSuccess(res, { status: 'ok' });
     },
 
-    /** Dependencies are reachable. DB is required; AI service being down means "degraded". */
+    /** DB is required (503 when down); the AI service being down means "degraded". */
     async ready(req, res) {
-      const database = isDatabaseConnected() ? 'up' : 'down';
-      let aiService = 'down';
-      let aiDetails;
+      const database = isDatabaseConnected();
+      let aiService = false;
       try {
-        aiDetails = await aiClient.health();
-        aiService = 'up';
+        await aiClient.health();
+        aiService = true;
       } catch {
-        aiService = 'down';
+        aiService = false;
       }
-
-      const status = database === 'down' ? 'unavailable' : aiService === 'down' ? 'degraded' : 'ok';
-      const httpStatus = database === 'down' ? 503 : 200;
-      return sendSuccess(
-        res,
-        { status, dependencies: { database, aiService }, ai: aiDetails?.data },
-        { status: httpStatus },
-      );
+      const status = !database ? 'unavailable' : aiService ? 'ok' : 'degraded';
+      return sendSuccess(res, { status }, { status: database ? 200 : 503 });
     },
   };
 }

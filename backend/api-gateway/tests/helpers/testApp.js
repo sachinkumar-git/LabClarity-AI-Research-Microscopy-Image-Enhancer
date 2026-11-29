@@ -1,5 +1,6 @@
 /** Shared test harness: in-memory MongoDB + an app built with injectable fakes. */
 import mongoose from 'mongoose';
+import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { config } from '../../src/config/env.js';
 import { createContainer } from '../../src/container.js';
@@ -19,9 +20,25 @@ export async function stopMemoryDb() {
   await mongoServer?.stop();
 }
 
+/** Clears research data; accounts and sessions survive so signed-in agents stay valid. */
 export async function clearDb() {
-  const collections = Object.values(mongoose.connection.collections);
+  const keep = new Set(['users', 'sessions']);
+  const collections = Object.values(mongoose.connection.collections).filter((c) => !keep.has(c.collectionName));
   await Promise.all(collections.map((c) => c.deleteMany({})));
+}
+
+export const CSRF_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+export const TEST_PASSWORD = 'correct horse battery staple';
+
+/** A cookie-keeping agent signed in as `email` (registered on first use), sending the CSRF header. */
+export async function signIn(app, email = 'scientist@lab.test', password = TEST_PASSWORD) {
+  const agent = request.agent(app).set(CSRF_HEADERS);
+  const reg = await agent.post('/api/v1/auth/register').send({ email, password });
+  if (reg.status !== 201) {
+    const login = await agent.post('/api/v1/auth/login').send({ email, password });
+    if (login.status !== 200) throw new Error(`signIn failed: ${reg.status}/${login.status}`);
+  }
+  return agent;
 }
 
 export const FAKE_MODELS = [
@@ -87,7 +104,16 @@ export function createFakeAiClient(overrides = {}) {
   };
 }
 
-export function buildTestApp(overrides = {}) {
-  const container = createContainer(config, { aiClient: createFakeAiClient(), ...overrides });
+/** Config with selected sections overridden (one level deep), e.g. { auth: { registrationMode: 'closed' } }. */
+export function testConfig(patch = {}) {
+  const merged = { ...config };
+  for (const [key, value] of Object.entries(patch)) {
+    merged[key] = value && typeof value === 'object' && !Array.isArray(value) ? { ...config[key], ...value } : value;
+  }
+  return merged;
+}
+
+export function buildTestApp(overrides = {}, configPatch = {}) {
+  const container = createContainer(testConfig(configPatch), { aiClient: createFakeAiClient(), ...overrides });
   return { app: createApp(container), container };
 }

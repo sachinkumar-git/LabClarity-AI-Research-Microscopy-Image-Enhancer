@@ -1,18 +1,22 @@
 /**
- * Per-IP rate limiting. Reads (GET/HEAD) are cheap and the UI polls them while jobs run, so
- * they get a generous budget; writes keep a strict one; uploads have their own, stricter limit.
+ * Rate limiting. Authenticated requests are budgeted per user (so users behind one NAT do not
+ * starve each other and a user cannot dodge limits by rotating IPs); anonymous ones per IP.
+ * Reads (polled by the UI) get a generous budget, writes a strict one, and uploads, expensive
+ * work (reports, retries) and authentication attempts their own, stricter limits.
  */
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { ERROR_CODES } from '../config/constants.js';
 import { sendError } from '../views/responseView.js';
 
 const isRead = (req) => req.method === 'GET' || req.method === 'HEAD';
+const clientKey = (req) => (req.user ? `user:${req.user.id}` : `ip:${ipKeyGenerator(req.ip ?? '')}`);
 
-function createLimiter({ windowMs, max, message, skip }) {
+function createLimiter({ windowMs, max, message, skip, keyGenerator = clientKey }) {
   return rateLimit({
     windowMs,
     limit: max,
     skip,
+    keyGenerator,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (req, res) => sendError(res, { status: 429, code: ERROR_CODES.RATE_LIMITED, message }),
@@ -34,3 +38,18 @@ export function createApiLimiter({ windowMs, max, readMax }) {
 
 export const createUploadLimiter = ({ windowMs, uploadMax }) =>
   createLimiter({ windowMs, max: uploadMax, message: 'Upload limit reached, please try again later.' });
+
+/** PDF reports, retries and cancellations: CPU/GPU-heavy, so tightly budgeted. */
+export const createExpensiveLimiter = ({ windowMs, expensiveMax }) =>
+  createLimiter({ windowMs, max: expensiveMax, message: 'Too many expensive requests, please try again later.' });
+
+/** Login/registration: per IP *and* per IP+email, so password guessing is throttled both ways. */
+export function createAuthLimiter({ windowMs, authMax }) {
+  const message = 'Too many sign-in attempts, please try again later.';
+  const perIp = createLimiter({ windowMs, max: authMax * 3, message, keyGenerator: (req) => ipKeyGenerator(req.ip ?? '') });
+  const perAccount = createLimiter({
+    windowMs, max: authMax, message,
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.email ?? '').toLowerCase().slice(0, 254)}`,
+  });
+  return [perIp, perAccount];
+}

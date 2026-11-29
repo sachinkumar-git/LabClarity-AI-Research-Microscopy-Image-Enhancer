@@ -5,10 +5,12 @@ import { PageSkeleton } from './components/common/Skeleton.jsx';
 import { Footer } from './components/layout/Footer.jsx';
 import { NavBar } from './components/layout/NavBar.jsx';
 import { PageTransition } from './components/motion/PageTransition.jsx';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { CatalogProvider } from './context/CatalogContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { OverviewPage } from './pages/OverviewPage.jsx';
+import { SignInPage } from './pages/SignInPage.jsx';
 
 // Route-level code splitting: each page loads on first visit (Overview stays eager).
 const page = (name) => lazy(() => import(`./pages/${name}.jsx`).then((m) => ({ default: m[name] })));
@@ -39,10 +41,20 @@ function LegacyProjectRedirect() {
   return <Navigate to={id ? `/projects/${id}` : '/projects'} replace />;
 }
 
+/** Nothing that calls the data API mounts until the session is known to be valid. */
+function AuthGate({ children }) {
+  const { status } = useAuth();
+  if (status === 'loading') return <PageSkeleton />;
+  if (status !== 'signedIn') return <SignInPage />;
+  return children;
+}
+
 export default function App() {
   return (
     <SettingsProvider>
       <ToastProvider>
+        <AuthProvider>
+        <AuthGate>
         <CatalogProvider>
           <div className="flex min-h-screen flex-col">
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-on-brand">Skip to content</a>
@@ -76,6 +88,8 @@ export default function App() {
             <Footer />
           </div>
         </CatalogProvider>
+        </AuthGate>
+        </AuthProvider>
       </ToastProvider>
     </SettingsProvider>
   );

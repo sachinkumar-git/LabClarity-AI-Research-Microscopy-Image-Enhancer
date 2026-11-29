@@ -3,6 +3,7 @@ import { JOB_STATUS } from '../config/constants.js';
 import { Asset } from '../models/Asset.js';
 import { Experiment } from '../models/Experiment.js';
 import { Job } from '../models/Job.js';
+import { ownerFilter } from '../utils/ownership.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const round = (v, d = 3) => (typeof v === 'number' ? Number(v.toFixed(d)) : null);
@@ -50,17 +51,19 @@ function fillDays(rows, days) {
 
 export function createStatsService() {
   return {
-    async overview({ days = 14 } = {}) {
+    async overview({ days = 14, owner } = {}) {
+      const scope = ownerFilter(owner);
+      const mine = { $match: scope }; // first stage of every aggregation: this user's runs only
       const [experiments, images, statusRows, models, ops, timeline, devices, recent, overall] = await Promise.all([
-        Experiment.countDocuments(),
-        Asset.countDocuments(),
-        Job.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
-        Job.aggregate(byModelPipeline()),
-        Job.aggregate([{ $unwind: '$pipeline.steps' }, { $group: { _id: '$pipeline.steps.op', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
-        Job.aggregate(timelinePipeline(days)),
-        Job.aggregate([{ $match: { 'metrics.device': { $ne: null } } }, { $group: { _id: '$metrics.device', n: { $sum: 1 } } }]),
-        Job.find().sort({ createdAt: -1 }).limit(8),
-        Job.aggregate([{ $match: { status: JOB_STATUS.COMPLETED } }, { $group: { _id: null, avg: { $avg: '$metrics.durationMs' }, models: { $addToSet: '$model' } } }]),
+        Experiment.countDocuments(scope),
+        Asset.countDocuments(scope),
+        Job.aggregate([mine, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+        Job.aggregate([mine, ...byModelPipeline()]),
+        Job.aggregate([mine, { $unwind: '$pipeline.steps' }, { $group: { _id: '$pipeline.steps.op', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
+        Job.aggregate([mine, ...timelinePipeline(days)]),
+        Job.aggregate([mine, { $match: { 'metrics.device': { $ne: null } } }, { $group: { _id: '$metrics.device', n: { $sum: 1 } } }]),
+        Job.find(scope).sort({ createdAt: -1 }).limit(8),
+        Job.aggregate([mine, { $match: { status: JOB_STATUS.COMPLETED } }, { $group: { _id: null, avg: { $avg: '$metrics.durationMs' }, models: { $addToSet: '$model' } } }]),
       ]);
       const status = Object.fromEntries(Object.values(JOB_STATUS).map((s) => [s, 0]));
       statusRows.forEach((r) => { status[r._id] = r.n; });

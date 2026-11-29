@@ -1,7 +1,7 @@
 /** Routers for the research workspace: experiments, source images (assets), runs and batches. */
 import { Router } from 'express';
 import { createBatchUploadMiddleware, verifyImageFiles } from '../middleware/upload.js';
-import { createUploadLimiter } from '../middleware/rateLimiter.js';
+import { createExpensiveLimiter, createUploadLimiter } from '../middleware/rateLimiter.js';
 import {
   validateExperimentBody,
   validateRunBody,
@@ -18,12 +18,13 @@ export function createExperimentRoutes({ experimentController: c }) {
   return router;
 }
 
-export function createAssetRoutes({ assetController: c }, config) {
+export function createAssetRoutes({ assetController: c }, config, gates) {
   const router = Router();
   router.get('/', c.list);
   router.post(
     '/',
     createUploadLimiter(config.rateLimit),
+    gates.upload,
     createBatchUploadMiddleware(config.upload),
     verifyImageFiles,
     c.create,
@@ -38,19 +39,21 @@ export function createAssetRoutes({ assetController: c }, config) {
 
 export function createRunRoutes({ runController }, config) {
   const router = Router();
+  const expensive = createExpensiveLimiter(config.rateLimit);
   router.post('/runs', createUploadLimiter(config.rateLimit), validateRunBody, runController.create);
   router.get('/batches/:id', validateUuidParam, runController.batch);
-  router.post('/batches/:id/retry', validateUuidParam, runController.retryBatch);
-  router.post('/batches/:id/cancel', validateUuidParam, runController.cancelBatch);
-  router.post('/jobs/:id/retry', validateUuidParam, runController.retryJob);
+  router.post('/batches/:id/retry', expensive, validateUuidParam, runController.retryBatch);
+  router.post('/batches/:id/cancel', expensive, validateUuidParam, runController.cancelBatch);
+  router.post('/jobs/:id/retry', expensive, validateUuidParam, runController.retryJob);
   return router;
 }
 
-export function createInsightRoutes({ insightController: c }) {
+export function createInsightRoutes({ insightController: c }, config, gates) {
   const router = Router();
-  router.get('/reports/jobs/:id', validateUuidParam, c.jobReport);
-  router.get('/reports/batches/:id', validateUuidParam, c.batchReport);
-  router.get('/reports/experiments/:id', validateUuidParam, c.experimentReport);
+  const report = [createExpensiveLimiter(config.rateLimit), validateUuidParam, gates.report];
+  router.get('/reports/jobs/:id', ...report, c.jobReport);
+  router.get('/reports/batches/:id', ...report, c.batchReport);
+  router.get('/reports/experiments/:id', ...report, c.experimentReport);
   router.get('/stats', c.stats);
   return router;
 }

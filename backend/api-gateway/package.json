@@ -11,8 +11,11 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
-    "test": "node --env-file=tests/test.env --test --test-concurrency=1 \"tests/**/*.test.js\"",
-    "dev:memory": "node --env-file-if-exists=.env scripts/dev-memory-db.js"
+    "test": "node --env-file=tests/test.env --test --test-concurrency=1 --test-timeout=60000 \"tests/**/*.test.js\"",
+    "dev:memory": "node --env-file-if-exists=.env scripts/dev-memory-db.js",
+    "user:create": "node --env-file-if-exists=.env scripts/create-user.js",
+    "data:claim": "node --env-file-if-exists=.env scripts/claim-legacy-data.js",
+    "audit": "npm audit --omit=dev --audit-level=low"
   },
   "dependencies": {
     "cors": "^2.8.6",

@@ -41,26 +41,32 @@ class EnhancementService:
         self._settings = settings
         self._ctx = PipelineContext(settings, registry, cache, device)
         self._slots = threading.BoundedSemaphore(settings.max_concurrent_jobs)
+        # Decoding/analysis run outside the GPU slot; bound them too so concurrent uploads
+        # cannot multiply peak memory without limit.
+        self._decode_slots = threading.BoundedSemaphore(settings.max_concurrent_decodes)
 
     def _decode(self, data: bytes):
-        return decode_image(data, self._settings.max_input_pixels)
+        return decode_image(data, self._settings.max_input_pixels, self._settings.max_decoded_bytes)
 
     def preview(self, data: bytes) -> EnhancementResult:
         """Browser-displayable 8-bit PNG of the (normalised) original."""
-        image = self._decode(data)
-        pixels = to_model_channels(image.pixels) if image.channels == 2 else image.pixels
-        png = encode_png(from_unit_range(pixels, image.norm, out_bit_depth=8))
+        with self._decode_slots:
+            image = self._decode(data)
+            pixels = to_model_channels(image.pixels) if image.channels == 2 else image.pixels
+            png = encode_png(from_unit_range(pixels, image.norm, out_bit_depth=8))
         return EnhancementResult(png, {"width": image.width, "height": image.height})
 
     def analyse(self, data: bytes) -> dict:
-        analysis = analyse(self._decode(data))
+        with self._decode_slots:
+            analysis = analyse(self._decode(data))
         return {"analysis": analysis, "recommendation": recommend(analysis, self._ctx.registry)}
 
     def process(self, data: bytes, spec: PipelineSpec, roi: Roi | None = None,
                 reference: bytes | None = None) -> ProcessResult:
-        image = self._decode(data)
-        source = crop_roi(image.pixels, roi)
-        reference_px = self._decode(reference).pixels if reference else None
+        with self._decode_slots:
+            image = self._decode(data)
+            source = crop_roi(image.pixels, roi)
+            reference_px = self._decode(reference).pixels if reference else None
 
         with self._slots:
             started = time.perf_counter()

@@ -6,6 +6,7 @@ import { JOB_STATUS } from '../config/constants.js';
 import { Asset } from '../models/Asset.js';
 import { Job } from '../models/Job.js';
 import { logger } from '../utils/logger.js';
+import { SYSTEM } from '../utils/ownership.js';
 
 const expired = () => ({ expiresAt: { $ne: null, $lte: new Date() } });
 
@@ -27,9 +28,9 @@ export function createCleanupService({ jobService, getAssetService, intervalMs =
 
   async function runOnce() {
     const assets = await Asset.find(expired()).select('publicId');
-    const removedAssets = await removeAll(assets, (id) => getAssetService().remove(id));
+    const removedAssets = await removeAll(assets, (id) => getAssetService().remove(id, SYSTEM));
     const jobs = await Job.find({ ...expired(), status: { $ne: JOB_STATUS.PROCESSING } }).select('publicId');
-    const removedJobs = await removeAll(jobs, (id) => jobService.remove(id));
+    const removedJobs = await removeAll(jobs, (id) => jobService.remove(id, SYSTEM));
     const total = removedAssets + removedJobs;
     if (total) logger.info('Expired data removed', { images: removedAssets, runs: removedJobs });
     return total;

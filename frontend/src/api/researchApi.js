@@ -1,5 +1,5 @@
 /** Research workspace API: experiments, source images, runs, batches, stats and reports. */
-import { ApiError, apiUrl, parseEnvelope, request } from './client.js';
+import { ApiError, CREDENTIALS, CSRF_HEADERS, apiUrl, parseEnvelope, request } from './client.js';
 
 const id = (value) => encodeURIComponent(value);
 
@@ -44,7 +44,7 @@ export function uploadAssets({ files, experimentId, onProgress }) {
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {
       try {
-        resolve(parseEnvelope(xhr.status, xhr.responseText));
+        resolve(parseEnvelope(xhr.status, xhr.responseText, { path: '/assets' }));
       } catch (err) {
         reject(err);
       }
@@ -52,7 +52,9 @@ export function uploadAssets({ files, experimentId, onProgress }) {
     xhr.onerror = () => reject(new ApiError('Upload failed: cannot reach the server.'));
     xhr.onabort = () => reject(new ApiError('Upload cancelled', { code: 'ABORTED' }));
     xhr.open('POST', apiUrl('/assets'));
+    xhr.withCredentials = CREDENTIALS === 'include';
     xhr.setRequestHeader('Accept', 'application/json');
+    Object.entries(CSRF_HEADERS).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     xhr.send(form);
   });
   return { promise, abort: () => xhr.abort() };

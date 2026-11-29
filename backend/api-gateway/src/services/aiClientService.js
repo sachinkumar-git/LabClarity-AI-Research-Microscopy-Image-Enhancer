@@ -3,6 +3,7 @@
  * Authenticates with a shared internal token and enforces request timeouts.
  */
 import { AppError } from '../utils/AppError.js';
+import { logger } from '../utils/logger.js';
 
 const METRICS_HEADER = 'x-enhance-metrics';
 
@@ -89,19 +90,31 @@ function parseJson(raw) {
   }
 }
 
-/** Converts an AI-service error response into an AppError, preserving client errors. */
-async function toAppError(response) {
-  let detail = `AI service responded with ${response.status}`;
+/** Client-facing messages per AI error code. Raw AI-service text (validator internals, file names,
+ * dimensions) is logged server-side only and never forwarded to clients. */
+export const SAFE_AI_MESSAGES = Object.freeze({
+  INVALID_IMAGE: 'The image could not be decoded',
+  IMAGE_TOO_LARGE: 'The image exceeds the maximum supported size',
+  UNKNOWN_MODEL: 'The selected model is not known to the AI service',
+  MODEL_UNAVAILABLE: 'The selected model is not available on the AI service',
+  VALIDATION_ERROR: 'The processing request was rejected as invalid',
+});
+
+/** Converts an AI-service error response into an AppError with a fixed, non-revealing message. */
+export async function toAppError(response) {
+  let detail;
   let code;
   try {
     const body = await response.json();
-    detail = body?.error?.message || detail;
+    detail = body?.error?.message;
     code = body?.error?.code;
   } catch {
-    /* non-JSON body: keep generic message */
+    /* non-JSON body */
   }
+  logger.warn('AI service error', { status: response.status, code, detail: String(detail ?? '').slice(0, 500) });
   if ([400, 404, 413, 422].includes(response.status)) {
-    return new AppError(detail, { status: 422, code: code === 'MODEL_UNAVAILABLE' ? code : 'AI_REJECTED_INPUT' });
+    const message = SAFE_AI_MESSAGES[code] ?? 'The AI service rejected the input';
+    return new AppError(message, { status: 422, code: code === 'MODEL_UNAVAILABLE' ? code : 'AI_REJECTED_INPUT' });
   }
-  return AppError.aiUnavailable(detail);
+  return AppError.aiUnavailable('AI processing failed');
 }

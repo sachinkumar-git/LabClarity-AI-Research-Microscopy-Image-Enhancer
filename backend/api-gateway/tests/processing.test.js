@@ -1,17 +1,17 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
-import request from 'supertest';
 import { Asset } from '../src/models/Asset.js';
 import { Job } from '../src/models/Job.js';
 import { AppError } from '../src/utils/AppError.js';
-import { buildTestApp, clearDb, createFakeAiClient, fakeAudit, startMemoryDb, stopMemoryDb } from './helpers/testApp.js';
+import { buildTestApp, clearDb, createFakeAiClient, fakeAudit, startMemoryDb, stopMemoryDb, signIn } from './helpers/testApp.js';
 import { PNG_BYTES, TIFF_BYTES } from './helpers/fixtures.js';
 
 describe('Job processing pipeline (legacy upload API)', () => {
   const calls = [];
   let failNext = false;
   let app;
+  let agent;
   let container;
 
   before(async () => {
@@ -30,6 +30,7 @@ describe('Job processing pipeline (legacy upload API)', () => {
       },
     });
     ({ app, container } = buildTestApp({ aiClient }));
+    agent = await signIn(app);
     await container.services.storage.init();
   });
   beforeEach(async () => {
@@ -43,14 +44,14 @@ describe('Job processing pipeline (legacy upload API)', () => {
   });
 
   const uploadAndWait = async (buffer, name, model = 'bicubic', scale = '4') => {
-    const res = await request(app).post('/api/v1/images').field('model', model).field('scale', scale).attach('image', buffer, name);
+    const res = await agent.post('/api/v1/images').field('model', model).field('scale', scale).attach('image', buffer, name);
     await container.services.queue.onIdle();
     return res;
   };
-  const getJob = async (id) => (await request(app).get(`/api/v1/images/${id}`)).body.data;
+  const getJob = async (id) => (await agent.get(`/api/v1/images/${id}`)).body.data;
 
   it('lists models, operations and runtime', async () => {
-    const res = await request(app).get('/api/v1/models').expect(200);
+    const res = await agent.get('/api/v1/models').expect(200);
     assert.equal(res.body.data.models.length, 2);
     assert.equal(res.body.data.models[1].available, false);
     assert.equal(res.body.data.operations[0].op, 'denoise');
@@ -66,27 +67,27 @@ describe('Job processing pipeline (legacy upload API)', () => {
     assert.equal(job.quality.consistency.psnr, 38.5);
     assert.match(job.audit.gateway.inputSha256, /^[0-9a-f]{64}$/);
     assert.equal(job.audit.gateway.inputSha256, job.inputSha256);
-    const dl = await request(app).get(`${job.links.enhanced}?download=1`).expect(200);
+    const dl = await agent.get(`${job.links.enhanced}?download=1`).expect(200);
     assert.match(dl.headers['content-disposition'], /a_processed_bicubic_x4\.png/);
-    await request(app).get(job.links.diff).expect(200);
+    await agent.get(job.links.diff).expect(200);
   });
 
   it('generates a browser preview for TIFF inputs at upload time', async () => {
     const { body } = await uploadAndWait(TIFF_BYTES, 'cells.tif');
     assert.deepEqual(calls, ['preview', 'process:bicubic:4']);
     const job = await getJob(body.data.id);
-    const preview = await request(app).get(job.links.preview).expect(200);
+    const preview = await agent.get(job.links.preview).expect(200);
     assert.equal(preview.headers['content-type'], 'image/png');
   });
 
   it('exposes a 16-bit data download only when the AI returns one', async () => {
     const res = await uploadAndWait(TIFF_BYTES, 'cells.tif', 'bicubic', '2');
     const job = await getJob(res.body.data.id);
-    const dl = await request(app).get(job.links.enhancedData).expect(200);
+    const dl = await agent.get(job.links.enhancedData).expect(200);
     assert.match(dl.headers['content-disposition'], /cells_processed_bicubic_x2_16bit\.png/);
     const { body } = await uploadAndWait(PNG_BYTES, 'a.png');
     assert.equal((await getJob(body.data.id)).links.enhancedData, null);
-    await request(app).get(`/api/v1/images/${body.data.id}/enhanced-data`).expect(404);
+    await agent.get(`/api/v1/images/${body.data.id}/enhanced-data`).expect(404);
   });
 
   it('marks the job failed with a safe message when AI fails', async () => {

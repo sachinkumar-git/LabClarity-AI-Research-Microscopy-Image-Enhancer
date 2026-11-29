@@ -23,7 +23,7 @@ def test_health_is_public_and_minimal(settings):
     with TestClient(create_app(settings)) as anonymous:
         body = anonymous.get("/health").json()
     assert body["data"]["status"] == "ok"
-    assert set(body["data"]) == {"status", "version", "device", "mlStack"}
+    assert set(body["data"]) == {"status"}
 
 
 def test_protected_routes_require_token(settings):

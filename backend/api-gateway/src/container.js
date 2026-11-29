@@ -15,12 +15,22 @@ import { createCleanupService } from './services/cleanupService.js';
 import { createReportService } from './services/reports/reportService.js';
 import { createStatsService } from './services/statsService.js';
 import { createRunControlService } from './services/runControlService.js';
+import { createAuthService } from './services/authService.js';
+import { createCapacityService } from './services/capacityService.js';
 import { createControllers } from './controllers/index.js';
 import { TaskQueue } from './utils/TaskQueue.js';
 import { logger } from './utils/logger.js';
+import { countLegacyData } from './services/legacyData.js';
+
+async function warnAboutLegacyData() {
+  const counts = await countLegacyData();
+  if (counts.total) {
+    logger.warn('Data created before user accounts is hidden until claimed: run `npm run data:claim -- <email>`', counts);
+  }
+}
 
 export function createContainer(config, overrides = {}) {
-  const { retentionHours, concurrency } = config.jobs;
+  const { retentionHours, concurrency, maxQueued, maxActivePerUser } = config.jobs;
   const aiClient = overrides.aiClient ?? createAiClient(config.ai);
   const storage = overrides.storage ?? createStorageService(config);
   const modelService = createModelService({ aiClient });
@@ -30,12 +40,14 @@ export function createContainer(config, overrides = {}) {
   });
   const jobProcessor = createJobProcessor({ aiClient, storage, queue });
   const onJobCreated = overrides.onJobCreated ?? ((job) => jobProcessor.enqueue(job.publicId));
+  const capacity = createCapacityService({ maxQueued, maxActivePerUser, queueDepth: () => queue.size + queue.running });
+  const authService = createAuthService(config.auth);
 
   let assetService;
   let runService;
   const experimentService = createExperimentService({ getAssetService: () => assetService });
   assetService = createAssetService({ storage, aiClient, experimentService, retentionHours });
-  runService = createRunService({ assetService, experimentService, aiClient, retentionHours, onJobCreated });
+  runService = createRunService({ assetService, experimentService, aiClient, capacity, retentionHours, onJobCreated });
   const jobService = createJobService({
     storage,
     modelService,
@@ -45,14 +57,15 @@ export function createContainer(config, overrides = {}) {
   const cleanup = createCleanupService({ jobService, getAssetService: () => assetService });
   const reportService = createReportService({ storage, assetService });
   const statsService = createStatsService();
-  const runControlService = createRunControlService({ storage, onJobCreated });
+  const runControlService = createRunControlService({ storage, capacity, onJobCreated });
 
   const services = {
-    aiClient, storage, modelService, queue, jobProcessor,
+    aiClient, storage, modelService, queue, jobProcessor, authService, capacity,
     experimentService, assetService, runService, jobService, cleanup, reportService, statsService, runControlService,
     async onStartup() {
       await storage.init();
       await jobProcessor.recover();
+      await warnAboutLegacyData();
       cleanup.start();
     },
     async onShutdown() {
@@ -60,5 +73,5 @@ export function createContainer(config, overrides = {}) {
     },
   };
 
-  return { config, services, controllers: createControllers(services) };
+  return { config, services, controllers: createControllers({ ...services, cookieSecure: config.auth.cookieSecure }) };
 }

@@ -1,4 +1,4 @@
-/** Workspace settings (browser-local preferences; there are no user accounts). */
+/** Workspace settings (browser-local display preferences; account data lives on the server). */
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
@@ -30,7 +30,7 @@ export function SettingsModal({ open, onClose }) {
       open={open}
       onClose={onClose}
       title="Workspace settings"
-      description="Stored in this browser only. LabClarity has no user accounts."
+      description="Display preferences, stored in this browser only."
       footer={(
         <>
           <Button variant="ghost" onClick={() => { reset(); notify('Preferences reset to defaults', 'info'); }}>Reset to defaults</Button>

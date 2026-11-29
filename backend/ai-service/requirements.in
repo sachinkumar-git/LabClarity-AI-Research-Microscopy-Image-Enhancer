@@ -1,0 +1,9 @@
+# Core service (no ML framework). Edit ranges here, then regenerate requirements.txt (see SECURITY.md).
+fastapi>=0.115,<1.0
+uvicorn>=0.32,<1.0
+python-multipart>=0.0.18
+pillow>=11.3
+numpy>=2.3
+tifffile>=2025.1.10
+scikit-image>=0.25
+scipy>=1.14

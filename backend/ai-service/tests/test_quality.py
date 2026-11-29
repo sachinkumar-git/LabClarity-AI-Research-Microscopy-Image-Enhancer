@@ -1,7 +1,10 @@
+import hashlib
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
+from app.models.catalog import MODEL_SPECS
 from app.models.registry import ModelRegistry
 from app.processing.diffmap import difference_map
 from app.processing.resize import upscale
@@ -13,10 +16,16 @@ BASE = {"width": 200, "height": 200, "noiseSigma": 0.005, "sharpness": 0.02,
         "rmsContrast": 0.2, "dynamicRangeUse": 0.6}
 
 
+FAKE_WEIGHTS = b"fake-weights"
+
+
 def registry(tmp_path: Path, weights=(), ml=True) -> ModelRegistry:
+    """Catalogue whose AI checksums are re-pinned to the fake files (real ones are verified elsewhere)."""
     for name in weights:
-        (tmp_path / name).write_bytes(b"fake-weights")
-    return ModelRegistry(tmp_path, ml_available=ml)
+        (tmp_path / name).write_bytes(FAKE_WEIGHTS)
+    digest = hashlib.sha256(FAKE_WEIGHTS).hexdigest()
+    specs = tuple(replace(s, weights_sha256=digest) if s.kind == "ai" else s for s in MODEL_SPECS)
+    return ModelRegistry(tmp_path, ml_available=ml, specs=specs)
 
 
 class TestMetrics:

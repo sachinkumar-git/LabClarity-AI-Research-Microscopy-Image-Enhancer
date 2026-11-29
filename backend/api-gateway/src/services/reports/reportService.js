@@ -6,6 +6,7 @@ import { Asset } from '../../models/Asset.js';
 import { Experiment } from '../../models/Experiment.js';
 import { Job } from '../../models/Job.js';
 import { AppError } from '../../utils/AppError.js';
+import { ownerFilter } from '../../utils/ownership.js';
 import { renderJobSection } from './jobSection.js';
 import { COLORS, createDoc, finalize, header, keyValues, paragraph, sectionTitle, table } from './pdfLayout.js';
 
@@ -29,8 +30,8 @@ export function createReportService({ storage, assetService }) {
   }
 
   async function integrityFor(job) {
-    if (!job.assetId) return null;
-    return assetService.verify(job.assetId).catch(() => null);
+    if (!job.assetId || !job.ownerId) return null;
+    return assetService.verify(job.assetId, job.ownerId).catch(() => null);
   }
 
   async function summaryTable(doc, jobs) {
@@ -68,23 +69,24 @@ export function createReportService({ storage, assetService }) {
   }
 
   return {
-    async forJob(publicId) {
-      const job = await Job.findOne({ publicId });
+    async forJob(publicId, owner) {
+      const job = await Job.findOne({ publicId, ...ownerFilter(owner) });
       if (!job) throw AppError.notFound('Job not found');
       return render('Image restoration report', job.originalName, [['Run', job.label ?? job.model]], [job]);
     },
 
-    async forBatch(batchId) {
-      const jobs = await Job.find({ batchId }).sort({ createdAt: 1 }).limit(MAX_RUNS_PER_REPORT);
+    async forBatch(batchId, owner) {
+      const jobs = await Job.find({ batchId, ...ownerFilter(owner) }).sort({ createdAt: 1 }).limit(MAX_RUNS_PER_REPORT);
       return render('Comparison / batch report', `Batch ${batchId}`, [['Batch ID', batchId]], jobs);
     },
 
-    async forExperiment(publicId) {
-      const experiment = await Experiment.findOne({ publicId });
+    async forExperiment(publicId, owner) {
+      const scope = ownerFilter(owner);
+      const experiment = await Experiment.findOne({ publicId, ...scope });
       if (!experiment) throw AppError.notFound('Experiment not found');
       const [jobs, imageCount] = await Promise.all([
-        Job.find({ experimentId: publicId }).sort({ createdAt: -1 }).limit(MAX_RUNS_PER_REPORT),
-        Asset.countDocuments({ experimentId: publicId }),
+        Job.find({ experimentId: publicId, ...scope }).sort({ createdAt: -1 }).limit(MAX_RUNS_PER_REPORT),
+        Asset.countDocuments({ experimentId: publicId, ...scope }),
       ]);
       return render(`Experiment: ${experiment.name}`, experiment.description || 'No description', [
         ['Experiment ID', publicId],

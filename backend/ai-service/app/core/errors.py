@@ -34,6 +34,10 @@ class ImageTooLargeError(ServiceError):
     status_code, code = 413, "IMAGE_TOO_LARGE"
 
 
+class PayloadTooLargeError(ServiceError):
+    status_code, code = 413, "PAYLOAD_TOO_LARGE"
+
+
 class UnknownModelError(ServiceError):
     status_code, code = 404, "UNKNOWN_MODEL"
 

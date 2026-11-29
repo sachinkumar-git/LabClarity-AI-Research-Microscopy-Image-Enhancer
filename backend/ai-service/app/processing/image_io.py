@@ -34,8 +34,9 @@ class DecodedImage:
         return int(self.pixels.shape[2])
 
 
-def decode_image(data: bytes, max_pixels: int) -> DecodedImage:
-    raw = _read_tiff(data, max_pixels) if data[:4] in TIFF_MAGIC else _read_pillow(data, max_pixels)
+def decode_image(data: bytes, max_pixels: int, max_bytes: int | None = None) -> DecodedImage:
+    budget = max_bytes if max_bytes is not None else max_pixels * 16
+    raw = _read_tiff(data, max_pixels, budget) if data[:4] in TIFF_MAGIC else _read_pillow(data, max_pixels)
     pixels, norm = to_unit_range(to_hwc(raw))
     return DecodedImage(pixels=pixels, norm=norm)
 
@@ -64,13 +65,32 @@ def _check_pixels(width: int, height: int, max_pixels: int) -> None:
         )
 
 
-def _read_tiff(data: bytes, max_pixels: int) -> np.ndarray:
+MAX_TIFF_SAMPLES = 4  # gray, gray+alpha, RGB, RGBA
+
+
+def _check_tiff_page(page, max_pixels: int, max_bytes: int) -> None:
+    """Rejects decompression bombs *before* decoding. Width x height alone is not enough: the
+    SGI ImageDepth tag, samples-per-pixel and wide sample types multiply the decoded size, and a
+    small deflate-compressed upload can otherwise expand to many gigabytes."""
+    _check_pixels(int(page.imagewidth), int(page.imagelength), max_pixels)
+    if int(getattr(page, "imagedepth", 1) or 1) > 1:
+        raise InvalidImageError("Volumetric TIFF pages (ImageDepth > 1) are not supported")
+    if int(page.samplesperpixel or 1) > MAX_TIFF_SAMPLES:
+        raise InvalidImageError(f"TIFF has {page.samplesperpixel} samples per pixel; at most {MAX_TIFF_SAMPLES} are supported")
+    if page.dtype is None:
+        raise InvalidImageError("Unsupported TIFF sample format")
+    decoded = int(np.prod(page.shape, dtype=np.int64)) * int(np.dtype(page.dtype).itemsize)
+    if decoded > max_bytes:
+        raise ImageTooLargeError(f"Decoded image would need {decoded:,} bytes; the limit is {max_bytes:,}")
+
+
+def _read_tiff(data: bytes, max_pixels: int, max_bytes: int) -> np.ndarray:
     try:
         with tifffile.TiffFile(io.BytesIO(data)) as tif:
             page = tif.pages[0]
-            _check_pixels(int(page.imagewidth), int(page.imagelength), max_pixels)
+            _check_tiff_page(page, max_pixels, max_bytes)
             return page.asarray()
-    except ImageTooLargeError:
+    except (ImageTooLargeError, InvalidImageError):
         raise
     except Exception as exc:  # tifffile raises many error types for corrupt input
         raise InvalidImageError("Could not decode TIFF image") from exc

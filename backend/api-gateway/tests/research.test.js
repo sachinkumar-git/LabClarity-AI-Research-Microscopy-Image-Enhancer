@@ -1,21 +1,22 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod, rm, stat, writeFile } from 'node:fs/promises';
-import request from 'supertest';
 import { Asset } from '../src/models/Asset.js';
 import { Job } from '../src/models/Job.js';
-import { buildTestApp, clearDb, startMemoryDb, stopMemoryDb } from './helpers/testApp.js';
+import { buildTestApp, clearDb, startMemoryDb, stopMemoryDb, signIn } from './helpers/testApp.js';
 import { FAKE_PNG_BYTES, PNG_BYTES, TIFF_BYTES } from './helpers/fixtures.js';
 
 const SR = { op: 'super_resolution', model: 'bicubic', scale: 2 };
 
 describe('Research workspace API', () => {
   let app;
+  let agent;
   let container;
 
   before(async () => {
     await startMemoryDb();
     ({ app, container } = buildTestApp());
+    agent = await signIn(app);
     await container.services.storage.init();
   });
   beforeEach(clearDb);
@@ -24,7 +25,7 @@ describe('Research workspace API', () => {
     await rm(container.services.storage.root, { recursive: true, force: true });
   });
 
-  const api = () => request(app);
+  const api = () => agent;
   const createExperiment = async (name = 'Mito imaging') =>
     (await api().post('/api/v1/experiments').send({ name, tags: ['confocal'] }).expect(201)).body.data;
   const uploadAssets = (files, experimentId) => {

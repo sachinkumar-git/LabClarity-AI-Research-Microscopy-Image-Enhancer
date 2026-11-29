@@ -11,8 +11,9 @@ async function start() {
   await container.services.onStartup?.();
 
   const app = createApp(container);
-  const server = app.listen(config.port, () => {
-    logger.info(`API gateway listening on port ${config.port}`, { env: config.nodeEnv });
+  // HOST defaults to 127.0.0.1: only the local reverse proxy (production) or Vite (development) reach it.
+  const server = app.listen(config.port, config.host, () => {
+    logger.info(`API gateway listening on ${config.host}:${config.port}`, { env: config.nodeEnv });
   });
 
   const shutdown = async (signal) => {

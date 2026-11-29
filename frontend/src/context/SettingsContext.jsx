@@ -1,6 +1,6 @@
 /**
  * Workspace preferences (theme, motion, default model, display name), stored in this browser.
- * LabClarity has no user accounts, so nothing here is sent to the server.
+ * Purely cosmetic, so it stays on this device; nothing security-relevant is stored in localStorage.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'motion/react';
