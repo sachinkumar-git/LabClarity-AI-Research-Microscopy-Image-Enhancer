@@ -1,4 +1,8 @@
-/** Route transitions: the outgoing page fades out, the incoming page fades and rises in. */
+/**
+ * Route transitions: the outgoing page fades out, the incoming page fades and rises in.
+ * The blur is reset to `filter: none` afterwards: any other filter value makes this wrapper the
+ * containing block for position:fixed descendants (e.g. the Enhance run dock) and un-pins them.
+ */
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router';
@@ -15,9 +19,9 @@ export function PageTransition({ children }) {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={location.pathname}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: EASE } }}
-        exit={{ opacity: 0, y: -6, transition: { duration: 0.16, ease: 'easeIn' } }}
+        initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+        animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.45, ease: EASE }, transitionEnd: { filter: 'none' } }}
+        exit={{ opacity: 0, y: -8, filter: 'blur(2px)', transition: { duration: 0.18, ease: 'easeIn' } }}
       >
         {children(location)}
       </motion.div>

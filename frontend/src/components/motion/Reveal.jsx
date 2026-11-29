@@ -7,8 +7,8 @@ import { motion } from 'motion/react';
 export const EASE = [0.22, 1, 0.36, 1];
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE } },
+  hidden: { opacity: 0, y: 22, filter: 'blur(6px)' },
+  show: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.7, ease: EASE }, transitionEnd: { filter: 'none' } },
 };
 
 export function Reveal({ as = 'div', delay = 0, className, children, ...props }) {
@@ -28,11 +28,12 @@ export function Reveal({ as = 'div', delay = 0, className, children, ...props })
 }
 
 /** Parent that staggers its <StaggerItem> children as they enter the viewport. */
-export function Stagger({ as = 'div', className, stagger = 0.06, children, ...props }) {
+export function Stagger({ as = 'div', className, stagger = 0.08, children, ...props }) {
   const Component = motion[as];
   return (
     <Component
       className={className}
+      data-reveal=""
       initial="hidden"
       whileInView="show"
       viewport={{ once: true, margin: '0px 0px -40px 0px' }}

@@ -1,0 +1,54 @@
+/*
+ * App-wide motion and affordances. Everything here is CSS-only (no JS cost) and is neutralised by the
+ * reduced-motion rules in index.css. Scroll-driven reveals are progressive: browsers without
+ * animation-timeline get a plain time-based entrance instead.
+ */
+@layer components {
+  /* Menu items cascade in after the menu opens. */
+  .menu-cascade > * { animation: lc-rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .menu-cascade > *:nth-child(2) { animation-delay: 0.025s; }
+  .menu-cascade > *:nth-child(3) { animation-delay: 0.05s; }
+  .menu-cascade > *:nth-child(4) { animation-delay: 0.075s; }
+  .menu-cascade > *:nth-child(5) { animation-delay: 0.1s; }
+  .menu-cascade > *:nth-child(n + 6) { animation-delay: 0.12s; }
+
+  /* Skeletons: a light sweep instead of a flat pulse. */
+  .skeleton {
+    animation: lc-shimmer 1.5s linear infinite;
+    background: linear-gradient(100deg, color-mix(in oklab, var(--slate-700) 38%, transparent) 30%,
+      color-mix(in oklab, var(--slate-700) 70%, transparent) 50%, color-mix(in oklab, var(--slate-700) 38%, transparent) 70%) 0 0 / 300% 100%;
+  }
+
+  /* App pages: panels rise in (overview sections are animated by Motion and opt out via data-reveal). */
+  #main section.glass { animation: lc-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  #main [data-reveal] section.glass { animation: none; }
+  @supports (animation-timeline: view()) {
+    #main section.glass {
+      animation: lc-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 28%;
+    }
+  }
+
+  /* Content updates: newly rendered rows and tiles fade up. */
+  #main tbody tr { animation: lc-fade 0.4s ease-out both; }
+
+  /*
+   * Horizontal scroll affordance for wide tables: shadows appear at whichever edge has more content
+   * (local backgrounds cover them at the ends). Fixes columns that silently hide on phones.
+   */
+  .overflow-x-auto:has(> table) {
+    background:
+      linear-gradient(90deg, var(--panel-bg) 30%, transparent) left / 2.5rem 100% no-repeat local,
+      linear-gradient(270deg, var(--panel-bg) 30%, transparent) right / 2.5rem 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.14), transparent) left / 0.9rem 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.14), transparent) right / 0.9rem 100% no-repeat scroll;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .overflow-x-auto > table th, .overflow-x-auto > table td { white-space: nowrap; }
+
+  @keyframes lc-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes lc-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes lc-shimmer { to { background-position: -150% 0; } }
+}

@@ -18,8 +18,8 @@ export function GuestActions({ stacked = false, onNavigate }) {
         Sign In
       </Button>
       {registrationOpen && (
-        // On phones the top bar keeps only "Sign In"; "Create Account" lives in the mobile menu.
-        <span className={stacked ? 'grid' : 'hidden sm:inline-flex'}>
+        // Phones and tablets keep only "Sign In" in the bar; "Create Account" is in the menu sheet / on the sign-in page.
+        <span className={stacked ? 'grid' : 'hidden sm:inline-flex md:hidden lg:inline-flex'}>
           <Button as={Link} to="/register" state={state} onClick={onNavigate} size={size} icon={UserPlus}>
             Create Account
           </Button>
