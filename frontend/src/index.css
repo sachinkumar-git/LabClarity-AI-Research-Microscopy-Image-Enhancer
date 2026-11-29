@@ -1,10 +1,14 @@
 @import 'tailwindcss';
 @import './styles/tokens.css';
+@import './styles/components.css';
+@import './styles/effects.css';
+@import './styles/motion.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme inline {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   --color-ink-950: var(--ink-950); --color-ink-900: var(--ink-900);
@@ -13,10 +17,11 @@
   --color-slate-100: var(--slate-100); --color-slate-200: var(--slate-200); --color-slate-300: var(--slate-300);
   --color-slate-400: var(--slate-400); --color-slate-500: var(--slate-500); --color-slate-600: var(--slate-600);
   --color-slate-700: var(--slate-700);
-  --color-line: var(--line);
+  --color-line: var(--line); --color-line-strong: var(--line-strong);
   --color-brand-300: var(--brand-300); --color-brand-400: var(--brand-400);
   --color-brand-500: var(--brand-500); --color-brand-600: var(--brand-600); --color-on-brand: var(--on-brand);
   --color-accent-400: var(--accent-400); --color-accent-500: var(--accent-500);
+  --color-mark: var(--mark); --color-mark-ink: var(--mark-ink);
   --color-emerald-100: var(--emerald-100); --color-emerald-200: var(--emerald-200); --color-emerald-300: var(--emerald-300);
   --color-emerald-400: var(--emerald-400); --color-emerald-500: var(--emerald-500);
   --color-amber-100: var(--amber-100); --color-amber-200: var(--amber-200); --color-amber-300: var(--amber-300);
@@ -48,57 +53,32 @@
 @layer base {
   body {
     @apply min-h-screen bg-ink-950 font-sans text-slate-200 antialiased;
+    /* Paper grain (inline SVG noise) over two soft stain glows. */
     background-image:
-      radial-gradient(60rem 40rem at 10% -10%, var(--glow-1), transparent 60%),
-      radial-gradient(50rem 35rem at 100% 0%, var(--glow-2), transparent 60%);
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      radial-gradient(56rem 36rem at 88% -8%, var(--glow-1), transparent 62%),
+      radial-gradient(40rem 30rem at -6% 18%, var(--glow-2), transparent 60%);
     background-attachment: fixed;
-    transition: background-color 0.3s ease, color 0.3s ease;
+    transition: background-color 0.4s ease, color 0.4s ease;
   }
+  /*
+   * Type hierarchy: Fraunces (display) for page titles and section openers - the editorial voice;
+   * Plus Jakarta Sans for everything people scan: panel titles, navigation, body, controls;
+   * JetBrains Mono for labels, measurements and identifiers.
+   */
+  h1, .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.026em;
+  }
+  h2, h3 { letter-spacing: -0.012em; text-wrap: balance; }
+  p { text-wrap: pretty; }
   ::selection {
-    @apply bg-brand-400/25 text-white;
+    background-color: var(--mark);
+    color: var(--mark-ink);
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand-400;
-  }
-}
-
-@layer components {
-  .glass {
-    @apply rounded-2xl border border-line backdrop-blur-xl;
-    background-color: var(--panel-bg);
-    box-shadow: var(--panel-shadow);
-  }
-  /* Interactive surfaces: subtle lift + border emphasis on hover. */
-  .card-interactive {
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-  }
-  .card-interactive:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--panel-shadow-hover);
-    border-color: color-mix(in oklab, var(--brand-400) 35%, transparent);
-  }
-  .grid-bg {
-    background-image:
-      linear-gradient(var(--grid-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-    background-size: 24px 24px;
-  }
-  .text-gradient {
-    @apply bg-gradient-to-r from-brand-300 via-brand-400 to-accent-400 bg-clip-text text-transparent;
-  }
-  /* Image wells stay dark in both themes: microscopy data reads best on a dark field. */
-  .checkerboard {
-    background-color: var(--well);
-    background-image:
-      linear-gradient(45deg, var(--well-alt) 25%, transparent 25%),
-      linear-gradient(-45deg, var(--well-alt) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, var(--well-alt) 75%),
-      linear-gradient(-45deg, transparent 75%, var(--well-alt) 75%);
-    background-size: 16px 16px;
-    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-  }
-  .skeleton {
-    @apply animate-skeleton rounded-lg bg-slate-700/40;
   }
 }
 
@@ -106,10 +86,12 @@
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='full']) *, :root:not([data-motion='full']) *::before, :root:not([data-motion='full']) *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
 :root[data-motion='reduce'] *, :root[data-motion='reduce'] *::before, :root[data-motion='reduce'] *::after {
   animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
