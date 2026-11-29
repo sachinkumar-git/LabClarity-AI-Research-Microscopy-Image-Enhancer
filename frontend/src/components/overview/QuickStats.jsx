@@ -17,12 +17,15 @@ function Stat({ icon: Icon, tint, value, label, format }) {
 }
 
 /** Headline numbers: a number (not a chart) is the right form for each of these. */
-export function QuickStats({ stats }) {
+export function QuickStats({ stats, note }) {
   return (
     <section className="glass p-5">
       <header className="mb-4 flex items-center gap-3">
         <span className="grid size-10 place-items-center rounded-xl bg-brand-400/10 text-brand-400"><Layers className="size-5" aria-hidden /></span>
-        <h2 className="text-base font-semibold text-white">Quick Stats</h2>
+        <div>
+          <h2 className="text-base font-semibold text-white">Quick Stats</h2>
+          {note && <p className="text-xs text-slate-500">{note}</p>}
+        </div>
       </header>
       {!stats ? (
         <div className="grid grid-cols-2 gap-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[76px]" />)}</div>

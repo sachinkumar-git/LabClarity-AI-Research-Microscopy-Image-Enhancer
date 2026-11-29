@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { listModels } from '../api/imageApi.js';
 import { MODELS_REFRESH_MS } from '../config.js';
 
-export function useModels() {
-  const [state, setState] = useState({ models: [], operations: [], runtime: null, loading: true, error: null });
+export function useModels({ enabled = true } = {}) {
+  const [state, setState] = useState({ models: [], operations: [], runtime: null, loading: enabled, error: null });
 
   const load = useCallback(async (signal) => {
     try {
@@ -17,6 +17,7 @@ export function useModels() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     const controller = new AbortController();
     load(controller.signal);
     const timer = setInterval(() => load(controller.signal), MODELS_REFRESH_MS);
@@ -24,7 +25,7 @@ export function useModels() {
       controller.abort();
       clearInterval(timer);
     };
-  }, [load]);
+  }, [load, enabled]);
 
   return { ...state, reload: () => load() };
 }

@@ -4,13 +4,13 @@ import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 import { PageSkeleton } from './components/common/Skeleton.jsx';
 import { Footer } from './components/layout/Footer.jsx';
 import { NavBar } from './components/layout/NavBar.jsx';
+import { GuestOnly, RequireAuth } from './components/layout/RouteGuards.jsx';
 import { PageTransition } from './components/motion/PageTransition.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { CatalogProvider } from './context/CatalogContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { OverviewPage } from './pages/OverviewPage.jsx';
-import { SignInPage } from './pages/SignInPage.jsx';
 
 // Route-level code splitting: each page loads on first visit (Overview stays eager).
 const page = (name) => lazy(() => import(`./pages/${name}.jsx`).then((m) => ({ default: m[name] })));
@@ -41,12 +41,17 @@ function LegacyProjectRedirect() {
   return <Navigate to={id ? `/projects/${id}` : '/projects'} replace />;
 }
 
-/** Nothing that calls the data API mounts until the session is known to be valid. */
-function AuthGate({ children }) {
-  const { status } = useAuth();
+/** Private pages: rendered only with a valid session (the gateway enforces this on every call too). */
+const priv = (element) => <RequireAuth>{element}</RequireAuth>;
+
+/**
+ * Remounts all data-holding state whenever the account changes (sign-in, sign-out, expired session),
+ * so nothing loaded for one user can linger on screen for a guest or for the next user.
+ */
+function AccountScope({ children }) {
+  const { status, user } = useAuth();
   if (status === 'loading') return <PageSkeleton />;
-  if (status !== 'signedIn') return <SignInPage />;
-  return children;
+  return <CatalogProvider key={user?.id ?? 'guest'}>{children}</CatalogProvider>;
 }
 
 export default function App() {
@@ -54,8 +59,7 @@ export default function App() {
     <SettingsProvider>
       <ToastProvider>
         <AuthProvider>
-        <AuthGate>
-        <CatalogProvider>
+        <AccountScope>
           <div className="flex min-h-screen flex-col">
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-on-brand">Skip to content</a>
             <NavBar />
@@ -66,16 +70,18 @@ export default function App() {
                   <Suspense fallback={<PageSkeleton />}>
                   <Routes location={location}>
                     <Route path="/" element={<OverviewPage />} />
-                    <Route path="/dashboard" element={<DashboardPage />} />
-                    <Route path="/enhance" element={<EnhancePage />} />
-                    <Route path="/compare" element={<ComparePage />} />
-                    <Route path="/batches" element={<BatchesPage />} />
-                    <Route path="/batches/:id" element={<BatchPage />} />
-                    <Route path="/models" element={<ModelsPage />} />
-                    <Route path="/projects" element={<ProjectsPage />} />
-                    <Route path="/projects/:id" element={<ProjectPage />} />
-                    <Route path="/history" element={<HistoryPage />} />
-                    <Route path="/runs/:id" element={<RunPage />} />
+                    <Route path="/signin" element={<GuestOnly mode="signin" />} />
+                    <Route path="/register" element={<GuestOnly mode="register" />} />
+                    <Route path="/dashboard" element={priv(<DashboardPage />)} />
+                    <Route path="/enhance" element={priv(<EnhancePage />)} />
+                    <Route path="/compare" element={priv(<ComparePage />)} />
+                    <Route path="/batches" element={priv(<BatchesPage />)} />
+                    <Route path="/batches/:id" element={priv(<BatchPage />)} />
+                    <Route path="/models" element={priv(<ModelsPage />)} />
+                    <Route path="/projects" element={priv(<ProjectsPage />)} />
+                    <Route path="/projects/:id" element={priv(<ProjectPage />)} />
+                    <Route path="/history" element={priv(<HistoryPage />)} />
+                    <Route path="/runs/:id" element={priv(<RunPage />)} />
                     <Route path="/experiments" element={<LegacyProjectRedirect />} />
                     <Route path="/experiments/:id" element={<LegacyProjectRedirect />} />
                     <Route path="*" element={<NotFound />} />
@@ -87,8 +93,7 @@ export default function App() {
             </div>
             <Footer />
           </div>
-        </CatalogProvider>
-        </AuthGate>
+        </AccountScope>
         </AuthProvider>
       </ToastProvider>
     </SettingsProvider>

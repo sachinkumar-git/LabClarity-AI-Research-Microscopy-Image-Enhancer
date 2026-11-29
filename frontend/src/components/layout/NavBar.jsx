@@ -2,9 +2,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Menu, Microscope, Moon, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { Tooltip } from '../common/Tooltip.jsx';
 import { AccountMenu } from './AccountMenu.jsx';
+import { GuestActions } from './GuestActions.jsx';
 import { NAV_ITEMS, sectionFor } from './navItems.js';
 import { NotificationsMenu } from './NotificationsMenu.jsx';
 
@@ -41,6 +43,7 @@ function NavItems({ vertical = false, onNavigate }) {
 
 export function NavBar() {
   const { resolvedTheme, toggleTheme } = useSettings();
+  const signedIn = useAuth().status === 'signedIn';
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
   const dark = resolvedTheme === 'dark';
@@ -67,8 +70,7 @@ export function NavBar() {
               </AnimatePresence>
             </button>
           </Tooltip></span>
-          <NotificationsMenu />
-          <AccountMenu />
+          {signedIn ? (<><NotificationsMenu /><AccountMenu /></>) : <GuestActions />}
           <button type="button" onClick={() => setMobileOpen((o) => !o)} className="grid size-10 place-items-center rounded-xl text-slate-300 hover:bg-white/5 xl:hidden" aria-label={mobileOpen ? 'Close menu' : 'Open menu'} aria-expanded={mobileOpen}>
             {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
@@ -85,6 +87,7 @@ export function NavBar() {
             className="overflow-hidden border-t border-line xl:hidden"
           >
             <div className="grid gap-0.5 p-3 sm:grid-cols-2"><NavItems vertical onNavigate={() => setMobileOpen(false)} /></div>
+            {!signedIn && <div className="border-t border-line p-3"><GuestActions stacked onNavigate={() => setMobileOpen(false)} /></div>}
           </motion.nav>
         )}
       </AnimatePresence>

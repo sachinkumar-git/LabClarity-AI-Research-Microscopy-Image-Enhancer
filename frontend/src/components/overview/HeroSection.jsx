@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Link } from 'react-router';
 import { assetUrl } from '../../api/imageApi.js';
 import { listRuns } from '../../api/researchApi.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { useZoomPan } from '../../hooks/useZoomPan.js';
 import { Button } from '../common/Button.jsx';
@@ -24,7 +25,9 @@ const rise = (delay) => ({ initial: { opacity: 0, y: 16 }, animate: { opacity: 1
 
 function Showcase() {
   const view = useZoomPan();
-  const { data } = useApi((signal) => listRuns({ status: 'completed', limit: 1 }, signal), 'hero');
+  const signedIn = useAuth().status === 'signedIn';
+  // Guests get the bundled demo sample; only a signed-in user's own latest result is fetched.
+  const { data } = useApi((signal) => (signedIn ? listRuns({ status: 'completed', limit: 1 }, signal) : null), `hero:${signedIn}`);
   const latest = data?.[0];
   const sample = latest
     ? { original: assetUrl(latest.links.preview), enhanced: assetUrl(latest.links.enhanced), caption: `Your latest result · ${latest.label ?? latest.model}`, scale: latest.scale, runId: latest.id }

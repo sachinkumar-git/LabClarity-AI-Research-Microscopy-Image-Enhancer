@@ -1,4 +1,4 @@
-/** Sign-in / create-account screen shown whenever there is no valid session. */
+/** Sign-in / create-account form: its own route (/signin, /register) and the stand-in for any private page. */
 import { FlaskConical, LogIn, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Alert } from '../components/common/Alert.jsx';
@@ -8,9 +8,9 @@ import { useAuth } from '../context/AuthContext.jsx';
 const fieldCls = 'h-11 w-full rounded-xl border border-line bg-ink-950/60 px-3 text-sm text-slate-100 focus:border-brand-400/60 focus:outline-none';
 export const PASSWORD_MIN = 12;
 
-export function SignInPage() {
+export function SignInPage({ initialMode = 'signin', reason }) {
   const { signIn, registrationOpen, error: sessionError } = useAuth();
-  const [mode, setMode] = useState('signin');
+  const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,12 +32,12 @@ export function SignInPage() {
   }
 
   return (
-    <main id="main" className="grid min-h-screen place-items-center px-4 py-12">
+    <main className="grid min-h-[calc(100vh-12rem)] place-items-center px-4 py-12">
       <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border border-line bg-ink-900/70 p-6 shadow-xl" noValidate>
         <div className="space-y-1 text-center">
           <span className="mx-auto grid size-11 place-items-center rounded-xl bg-brand-600 text-on-brand"><FlaskConical className="size-5" aria-hidden /></span>
           <h1 className="pt-2 text-xl font-semibold text-white">{creating ? 'Create your LabClarity account' : 'Sign in to LabClarity'}</h1>
-          <p className="text-sm text-slate-400">Your experiments and images are private to your account.</p>
+          <p className="text-sm text-slate-400">{reason ?? 'Your experiments and images are private to your account.'}</p>
         </div>
         {(error || sessionError) && <Alert tone="error">{error || 'Cannot reach the LabClarity server.'}</Alert>}
         <label className="block space-y-1.5">
