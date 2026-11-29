@@ -92,15 +92,22 @@ export function EnhancePage() {
         </div>
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink-900/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <FlaskConical className="size-5 text-brand-400" aria-hidden />
-          <p className="text-sm text-slate-300">
-            <span className="font-semibold text-white">{mode}</span> · {lab.selected.length} image{lab.selected.length === 1 ? '' : 's'} × {lab.pipelines.length} pipeline{lab.pipelines.length === 1 ? '' : 's'} = <span className="font-mono text-brand-300">{lab.runCount}</span> run{lab.runCount === 1 ? '' : 's'}
-            {lab.blocked && <span className="ml-2 text-xs text-slate-500">{lab.blocked}</span>}
-          </p>
-          <Button className="ml-auto" icon={Play} onClick={lab.start} disabled={Boolean(lab.blocked)} loading={lab.submitting}>
-            Start processing
+      {/* Run dock: floats like the nav bar, one row at every width; the reason a run is blocked sits underneath. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pb-3 sm:px-5">
+        <div className="pointer-events-auto mx-auto flex max-w-[1440px] items-center gap-3 rounded-[1.6rem] border border-line-strong bg-ink-900/85 py-2.5 pr-2.5 pl-4 shadow-[var(--panel-shadow-hover)] backdrop-blur-xl sm:pl-5">
+          <span className={`hidden size-9 shrink-0 place-items-center rounded-full sm:grid ${lab.runCount ? 'bg-mark text-mark-ink' : 'border border-line text-brand-400'} transition-colors duration-300`}>
+            <FlaskConical className="size-4.5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm text-slate-300">
+              <span className="font-semibold text-white">{mode}</span>
+              <span className="hidden sm:inline"> · {lab.selected.length} image{lab.selected.length === 1 ? '' : 's'} × {lab.pipelines.length} pipeline{lab.pipelines.length === 1 ? '' : 's'}</span>
+              {' = '}<span className="font-mono text-brand-300">{lab.runCount}</span> run{lab.runCount === 1 ? '' : 's'}
+            </p>
+            {lab.blocked && <p className="truncate text-xs text-slate-500">{lab.blocked}</p>}
+          </div>
+          <Button className="shrink-0" aria-label="Start processing" icon={Play} onClick={lab.start} disabled={Boolean(lab.blocked)} loading={lab.submitting}>
+            <span className="hidden sm:inline">Start processing</span><span className="sm:hidden">Start</span>
           </Button>
         </div>
       </div>

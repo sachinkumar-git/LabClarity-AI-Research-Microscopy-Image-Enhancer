@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { CatalogProvider } from './context/CatalogContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
+import { useSpotlight } from './hooks/useSpotlight.js';
 import { OverviewPage } from './pages/OverviewPage.jsx';
 
 // Route-level code splitting: each page loads on first visit (Overview stays eager).
@@ -55,6 +56,7 @@ function AccountScope({ children }) {
 }
 
 export default function App() {
+  useSpotlight();
   return (
     <SettingsProvider>
       <ToastProvider>
